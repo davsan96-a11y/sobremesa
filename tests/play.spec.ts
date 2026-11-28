@@ -1,0 +1,245 @@
+import { test, expect, type Browser } from '@playwright/test';
+import { createRoom, joinRoom, newPlayer, setSettings, shot, stateOf, waitPhase, type P } from './helpers';
+
+/** Partidas completas de los 7 juegos con varios móviles en navegadores separados */
+
+const NAMES: [string, string][] = [
+  ['Host', '🦊'],
+  ['Ana', '🐻'],
+  ['Berto', '🐼'],
+  ['Carla', '🐷'],
+];
+
+async function setup(browser: Browser, n: number, game: RegExp, settings: Record<string, unknown> = {}) {
+  const host = await newPlayer(browser, NAMES[0][0], NAMES[0][1]);
+  const code = await createRoom(host);
+  const others: P[] = [];
+  for (const [name, e] of NAMES.slice(1, n)) {
+    const p = await newPlayer(browser, name, e, { width: 375, height: 667 });
+    await joinRoom(p, code);
+    others.push(p);
+  }
+  await host.page.getByRole('radio', { name: game }).click();
+  await setSettings(host, code, { rounds: 1, ...settings });
+  await expect(others[0].page.getByTestId('settings-summary')).toContainText(game);
+  return { host, code, others, all: [host, ...others] };
+}
+
+const startGame = (host: P) => host.page.getByRole('button', { name: /^Empezar ·/ }).click();
+const stage = (p: P, s: string | RegExp) => expect(p.page.locator('[data-stage]')).toHaveAttribute('data-stage', s, { timeout: 15000 });
+async function points(p: P, code: string) {
+  const s = await stateOf(p, code);
+  return Object.fromEntries(s.scores.map((x: any) => [x.name, x.points]));
+}
+async function finish(host: P, all: P[]) {
+  await host.page.getByRole('button', { name: 'Ver resultados finales' }).click();
+  await waitPhase(all, 'final');
+}
+
+test('sintonía: parejas que coinciden suman 3', async ({ browser }) => {
+  const { host, code, others, all } = await setup(browser, 4, /Sintonía/);
+  await startGame(host);
+  await waitPhase(all, 'play');
+  await expect(host.page.getByTestId('theme')).not.toBeEmpty();
+  await shot(host, '01-sintonia-tema');
+  const s = await stateOf(host, code);
+  const groups: string[][] = s.pub.groups;
+  expect(groups).toHaveLength(2);
+  const byId = new Map(all.map((p) => [p.id!, p]));
+  // Primer grupo coincide (con tilde y plural distintos), el segundo no
+  const words: [string, string][] = [
+    ['Manzana', 'manzanas'],
+    ['Pera', 'Uva'],
+  ];
+  for (let g = 0; g < 2; g++)
+    for (let k = 0; k < 2; k++) {
+      const p = byId.get(groups[g][k])!;
+      await p.page.getByLabel('Tu palabra').fill(words[g][k]);
+      await p.page.getByRole('button', { name: 'Enviar' }).click();
+    }
+  await stage(host, 'reveal');
+  await shot(others[0], '02-sintonia-resultado');
+  await expect(host.page.getByTestId('sintonia-result')).toContainText('¡Sintonía!');
+  const pts = await points(host, code);
+  for (const id of groups[0]) expect(pts[byId.get(id)!.name]).toBe(3);
+  for (const id of groups[1]) expect(pts[byId.get(id)!.name]).toBe(0);
+  await finish(host, all);
+  await shot(host, '03-final');
+});
+
+test('¿quién lo dijo?: votar autores y puntos', async ({ browser }) => {
+  const { host, code, all } = await setup(browser, 3, /Quién lo dijo/);
+  await startGame(host);
+  await waitPhase(all, 'play');
+  for (const p of all) {
+    await p.page.getByLabel('Tu respuesta').fill(`Respuesta de ${p.name}`);
+    await p.page.getByRole('button', { name: 'Guardar' }).click();
+  }
+  for (let i = 0; i < 3; i++) {
+    await stage(host, `vote_${i}`);
+    const txt = (await host.page.getByTestId('answer-text').textContent())!;
+    const author = all.find((p) => txt.includes(p.name))!;
+    for (const p of all) {
+      // Todos aciertan menos el autor (que vota a otro para disimular)
+      const target = p === author ? all.find((x) => x !== author)! : author;
+      await p.page.getByRole('button', { name: `${target.emoji} ${target.name}` }).click();
+    }
+    await stage(host, `show_${i}`);
+    await expect(host.page.getByTestId('author')).toContainText(author.name);
+    if (i === 0) await shot(host, '10-quien-autor');
+    if (i < 2) await host.page.getByRole('button', { name: 'Siguiente respuesta' }).click();
+  }
+  const pts = await points(host, code);
+  for (const p of all) expect(pts[p.name]).toBe(4); // 2 aciertos × 2
+  await finish(host, all);
+});
+
+test('¿mentira o verdad?: el lector ve la verdad, los demás votan', async ({ browser }) => {
+  const { host, code, others, all } = await setup(browser, 3, /Mentira o verdad/);
+  await startGame(host);
+  await waitPhase(all, 'play');
+  // Lee el primero en llegar (el anfitrión)
+  const truthTxt = (await host.page.getByTestId('secret-truth').textContent())!;
+  const truth = truthTxt.includes('VERDAD');
+  await shot(host, '20-mentira-lector');
+  await shot(others[0], '21-mentira-votar');
+  await others[0].page.getByRole('button', { name: truth ? '✅ Verdad' : '🤥 Mentira' }).click();
+  await others[1].page.getByRole('button', { name: truth ? '🤥 Mentira' : '✅ Verdad' }).click();
+  await stage(host, 'reveal');
+  await expect(others[1].page.getByTestId('verdict')).toContainText(truth ? 'VERDAD' : 'MENTIRA');
+  const pts = await points(host, code);
+  expect(pts).toMatchObject({ Ana: 2, Berto: 0, Host: 1 });
+  await finish(host, all);
+});
+
+test('dibujo en 10 s: dibujar, votar y puntos', async ({ browser }) => {
+  test.setTimeout(120000);
+  const { host, code, others, all } = await setup(browser, 3, /Dibujo/);
+  await startGame(host);
+  await waitPhase(all, 'play');
+  await host.page.getByRole('button', { name: '🎨 ¡A dibujar!' }).click();
+  await Promise.all(
+    all.map(async (p, i) => {
+      const c = p.page.getByTestId('canvas');
+      await expect(c).toHaveClass(/is-active/, { timeout: 10000 });
+      const b = (await c.boundingBox())!;
+      await p.page.mouse.move(b.x + 20, b.y + 20 + i * 30);
+      await p.page.mouse.down();
+      for (let k = 1; k <= 10; k++) await p.page.mouse.move(b.x + 20 + k * 20, b.y + 20 + i * 30 + k * 10);
+      await p.page.mouse.up();
+    }),
+  );
+  await shot(others[0], '30-dibujo-lienzo');
+  await stage(host, 'vote');
+  await expect(host.page.getByTestId('gallery').locator('.gallery-item')).toHaveCount(3);
+  await shot(others[0], '31-dibujo-galeria');
+  // Todos votan a Ana; Ana vota al anfitrión
+  const ana = others[0];
+  for (const p of all) {
+    const target = p === ana ? host : ana;
+    await p.page.getByRole('button', { name: `Votar el dibujo de ${target.name}` }).click();
+  }
+  await stage(host, 'reveal');
+  const pts = await points(host, code);
+  expect(pts).toMatchObject({ Ana: 2 * 2 + 3, Host: 2 });
+  const s = await stateOf(ana, code);
+  expect(s.entries.filter((e: any) => e.kind === 'draw').every((e: any) => e.value.length >= 1)).toBe(true);
+  await finish(host, all);
+});
+
+test('busca tu pareja: palabras secretas y encontrarse', async ({ browser }) => {
+  const { host, code, others, all } = await setup(browser, 4, /Busca tu pareja/);
+  await startGame(host);
+  await waitPhase(all, 'play');
+  const s = await stateOf(host, code);
+  const byId = new Map(all.map((p) => [p.id!, p]));
+  // Los demás no reciben las palabras ajenas
+  const sa = await stateOf(others[0], code);
+  expect(sa.priv_all).toBeUndefined();
+  expect(sa.my_priv.word).toBeTruthy();
+  await others[0].page.getByTestId('secret').click();
+  await expect(others[0].page.getByTestId('secret')).toContainText(sa.my_priv.word);
+  await shot(others[0], '40-pareja-palabra');
+  const groups: string[][] = [...new Set(Object.values(s.priv_all).map((d: any) => JSON.stringify(d.group)))].map((g) =>
+    JSON.parse(g),
+  );
+  // Un error primero (no pasa nada), luego todos eligen bien: primero el grupo 1, luego el 2
+  const [a0, a1] = groups[0].map((id) => byId.get(id)!);
+  const [b0, b1] = groups[1].map((id) => byId.get(id)!);
+  await a0.page.getByRole('button', { name: `${b0.emoji} ${b0.name}` }).click();
+  await a0.page.getByRole('button', { name: `${b0.emoji} ${b0.name}` }).click(); // deselecciona
+  await a0.page.getByRole('button', { name: `${a1.emoji} ${a1.name}` }).click();
+  await a1.page.getByRole('button', { name: `${a0.emoji} ${a0.name}` }).click();
+  await expect(a0.page.getByTestId('found')).toBeVisible();
+  await b0.page.getByRole('button', { name: `${b1.emoji} ${b1.name}` }).click();
+  await b1.page.getByRole('button', { name: `${b0.emoji} ${b0.name}` }).click();
+  await stage(host, 'reveal');
+  await shot(host, '41-pareja-resultado');
+  const pts = await points(host, code);
+  expect(pts[a0.name]).toBe(5);
+  expect(pts[b1.name]).toBe(4);
+  await finish(host, all);
+});
+
+test('reto del orden + ranking de la noche con dos juegos', async ({ browser }) => {
+  const { host, code, others, all } = await setup(browser, 3, /Reto del orden/);
+  await startGame(host);
+  await waitPhase(all, 'play');
+  await expect(host.page.getByTestId('challenge')).not.toBeEmpty();
+  const vals = [40, 38, 42];
+  for (let i = 0; i < 3; i++) {
+    await all[i].page.getByLabel('Tu número').fill(String(vals[i]));
+    await all[i].page.getByRole('button', { name: 'Enviar en secreto' }).click();
+  }
+  await stage(host, 'line');
+  await shot(others[0], '50-orden-fila');
+  // El anfitrión marca la fila bien: Ana (38), Host (40), Berto (42)
+  for (const p of [others[0], host, others[1]]) await host.page.getByRole('button', { name: `${p.emoji} ${p.name}` }).click();
+  await host.page.getByRole('button', { name: 'Comprobar la fila' }).click();
+  await stage(host, 'reveal');
+  await expect(others[1].page.getByTestId('orden-verdict')).toContainText('perfecta');
+  const pts = await points(host, code);
+  expect(pts).toMatchObject({ Host: 5, Ana: 5, Berto: 5 });
+  await finish(host, all);
+
+  // Otro juego en la misma sala: los puntos de la noche se acumulan
+  await host.page.getByRole('button', { name: 'Otro juego' }).click();
+  await waitPhase(all, 'lobby');
+  await host.page.getByRole('radio', { name: /Mentira o verdad/ }).click();
+  await startGame(host);
+  await waitPhase(all, 'play');
+  const truth = ((await host.page.getByTestId('secret-truth').textContent()) ?? '').includes('VERDAD');
+  await others[0].page.getByRole('button', { name: truth ? '✅ Verdad' : '🤥 Mentira' }).click();
+  await others[1].page.getByRole('button', { name: truth ? '✅ Verdad' : '🤥 Mentira' }).click();
+  await stage(host, 'reveal');
+  await finish(host, all);
+  await expect(host.page.getByTestId('night')).toBeVisible();
+  const f = await stateOf(host, code);
+  const ana = f.scores.find((x: any) => x.name === 'Ana');
+  expect(ana.points).toBe(2);
+  expect(ana.total).toBe(7);
+  await shot(host, '51-ranking-noche');
+});
+
+test('la bomba: tic-tac, explota a la vez y se pierde una vida', async ({ browser }) => {
+  test.setTimeout(150000);
+  const { host, code, others, all } = await setup(browser, 3, /La bomba/, { lives: 1 });
+  await startGame(host);
+  await waitPhase(all, 'play');
+  await expect(others[0].page.getByTestId('bomb-word')).not.toBeEmpty();
+  await host.page.getByRole('button', { name: '💣 Encender la bomba' }).click();
+  await Promise.all(all.map((p) => expect(p.page.getByTestId('ticking')).toBeVisible()));
+  await shot(others[0], '60-bomba-tictac');
+  const s = await stateOf(host, code);
+  const wait = s.deadline - s.server_now;
+  expect(wait).toBeGreaterThan(19000);
+  expect(wait).toBeLessThan(61000);
+  await Promise.all(all.map((p) => expect(p.page.getByTestId('boom')).toBeVisible({ timeout: 70000 })));
+  await host.page.getByRole('button', { name: `${others[1].emoji} ${others[1].name}` }).click();
+  await stage(host, 'reveal');
+  await expect(others[0].page.getByTestId('loser')).toContainText('Berto');
+  await shot(others[0], '61-bomba-pierde');
+  await finish(host, all);
+  const pts = await points(host, code);
+  expect(pts).toMatchObject({ Berto: -1, Host: 0, Ana: 0 });
+});
