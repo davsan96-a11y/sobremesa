@@ -223,7 +223,11 @@ test('reto del orden + ranking de la noche con dos juegos', async ({ browser }) 
 
 test('la bomba: tic-tac, explota a la vez y se pierde una vida', async ({ browser }) => {
   test.setTimeout(150000);
-  const { host, code, others, all } = await setup(browser, 3, /La bomba/, { lives: 1 });
+  const { host, code, others, all } = await setup(browser, 3, /La bomba/, { lives: 1, bomb_min: 10, bomb_max: 20 });
+  await expect(host.page.getByTestId('rec-bomba')).toHaveText('👥 3+ recomendado');
+  await expect(host.page.getByTestId('bomb-min')).toHaveText('10 s');
+  await expect(host.page.getByTestId('bomb-max')).toHaveText('20 s');
+  await expect(others[0].page.getByTestId('settings-summary')).toContainText('10 s–20 s');
   await startGame(host);
   await waitPhase(all, 'play');
   await expect(others[0].page.getByTestId('bomb-word')).not.toBeEmpty();
@@ -232,8 +236,15 @@ test('la bomba: tic-tac, explota a la vez y se pierde una vida', async ({ browse
   await shot(others[0], '60-bomba-tictac');
   const s = await stateOf(host, code);
   const wait = s.deadline - s.server_now;
-  expect(wait).toBeGreaterThan(19000);
-  expect(wait).toBeLessThan(61000);
+  expect(wait).toBeGreaterThan(9000);
+  expect(wait).toBeLessThan(21000);
+  // El tic-tac acelera: al principio espaciado, al final muy rápido
+  const dur = async () => parseInt(await others[0].page.getByTestId('ticking').evaluate((e) => (e as HTMLElement).style.animationDuration));
+  const early = await dur();
+  await expect.poll(async () => (await stateOf(host, code)).server_now, { timeout: 25000, intervals: [200] }).toBeGreaterThan(s.deadline - 2500);
+  const late = await dur();
+  expect(early).toBeGreaterThan(late);
+  expect(late).toBeLessThan(200);
   await Promise.all(all.map((p) => expect(p.page.getByTestId('boom')).toBeVisible({ timeout: 70000 })));
   await host.page.getByRole('button', { name: `${others[1].emoji} ${others[1].name}` }).click();
   await stage(host, 'reveal');

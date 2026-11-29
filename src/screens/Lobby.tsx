@@ -92,8 +92,12 @@ export function Lobby(props: PhaseProps) {
             {def.usesRounds ? (
               <span className="chip">{state.settings.rounds} rondas</span>
             ) : (
-              <span className="chip">{state.settings.lives} vidas</span>
+              <>
+                <span className="chip">{state.settings.lives} vidas</span>
+                <span className="chip">💣 {fmtSec(state.settings.bomb_min)}–{fmtSec(state.settings.bomb_max)}</span>
+              </>
             )}
+            <span className="chip">👥 {def.rec}+ recomendado</span>
           </div>
         </div>
       )}
@@ -148,6 +152,7 @@ function SettingsEditor({ state, session, run, refresh }: PhaseProps) {
               <span className="mode-icon">{g.icon}</span>
               <b>{g.name}</b>
               <span className="small muted">{g.desc}</span>
+              <span className="rec-tag" data-testid={`rec-${g.id}`}>👥 {g.rec}+ recomendado</span>
             </button>
           ))}
         </div>
@@ -183,6 +188,39 @@ function SettingsEditor({ state, session, run, refresh }: PhaseProps) {
               </button>
             </div>
           </div>
+        )}
+        {s.game === 'bomba' && (
+          <>
+            <div className="row-between">
+              <span className="text">Explota como pronto a</span>
+              <div className="stepper">
+                <button aria-label="Menos tiempo mínimo" disabled={s.bomb_min <= 10} onClick={() => update({ bomb_min: s.bomb_min - 10 })}>
+                  −
+                </button>
+                <b data-testid="bomb-min">{fmtSec(s.bomb_min)}</b>
+                <button
+                  aria-label="Más tiempo mínimo"
+                  disabled={s.bomb_min >= 600}
+                  onClick={() => update({ bomb_min: s.bomb_min + 10, bomb_max: Math.max(s.bomb_max, s.bomb_min + 10) })}
+                >
+                  +
+                </button>
+              </div>
+            </div>
+            <div className="row-between">
+              <span className="text">Y como tarde a</span>
+              <div className="stepper">
+                <button aria-label="Menos tiempo máximo" disabled={s.bomb_max <= s.bomb_min} onClick={() => update({ bomb_max: s.bomb_max - 10 })}>
+                  −
+                </button>
+                <b data-testid="bomb-max">{fmtSec(s.bomb_max)}</b>
+                <button aria-label="Más tiempo máximo" disabled={s.bomb_max >= 900} onClick={() => update({ bomb_max: s.bomb_max + 10 })}>
+                  +
+                </button>
+              </div>
+            </div>
+            <p className="muted small">Cada ronda explota en un momento al azar entre esos dos tiempos.</p>
+          </>
         )}
         <button role="switch" aria-checked={s.sound} className="toggle-row" onClick={() => update({ sound: !s.sound })}>
           <span className="toggle-text">
@@ -227,4 +265,10 @@ function SettingsEditor({ state, session, run, refresh }: PhaseProps) {
       </div>
     </>
   );
+}
+
+/** 90 → "1:30", 45 → "45 s" */
+export function fmtSec(sec: number) {
+  if (sec < 60) return `${sec} s`;
+  return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')} min`;
 }

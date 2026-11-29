@@ -57,6 +57,7 @@ export const orden: GameDef = {
   howto:
     'Sale una pregunta con respuesta numérica (¿qué pie calzas?). Cada uno escribe su número en secreto. Después, sin hablar, os ponéis en fila de menor a mayor y el anfitrión marca el orden. +2 por cada uno bien colocado y +3 a todos si la fila es perfecta.',
   min: 2,
+  rec: 3,
   usesRounds: true,
   start: (s) => round({ ...s, pub: {} }, 1),
   next: (s) => nextOrFinal(s, round),

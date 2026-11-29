@@ -6,6 +6,9 @@ export interface Settings {
   rounds: number;
   /** La bomba: vidas de cada jugador */
   lives: number;
+  /** La bomba: explota entre bomb_min y bomb_max segundos */
+  bomb_min: number;
+  bomb_max: number;
   sound: boolean;
   theme: 'neutral' | 'xmas';
 }

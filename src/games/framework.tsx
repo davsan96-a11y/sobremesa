@@ -15,6 +15,8 @@ export interface GameDef {
   howto: string;
   /** Mínimo de jugadores */
   min: number;
+  /** Jugadores recomendados (a partir de) */
+  rec: number;
   /** Usa el ajuste de rondas */
   usesRounds: boolean;
   start: (state: GameState) => Ops;

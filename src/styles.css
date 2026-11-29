@@ -2000,3 +2000,9 @@ p {
   color: var(--ok);
   padding: 14px 0;
 }
+
+.rec-tag {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--accent);
+}

@@ -55,6 +55,7 @@ export const mentira: GameDef = {
   howto:
     'Por turnos, a uno le sale una frase curiosa y solo él sabe si es verdad o mentira. La lee en voz alta (con cara de póker) y los demás votan. Acertar: +2. El que lee: +1 por cada uno que engañe.',
   min: 2,
+  rec: 3,
   usesRounds: true,
   start: (s) => round({ ...s, pub: {} }, 1),
   next: (s) => nextOrFinal(s, round),

@@ -51,6 +51,7 @@ export const dibujo: GameDef = {
   howto:
     'Sale una palabra (un reno) y todos la dibujáis con el dedo a la vez en 10 segundos. Después se ven todos los dibujos y cada uno vota su favorito. +2 por voto y +3 al más votado.',
   min: 2,
+  rec: 3,
   usesRounds: true,
   start: (s) => round({ ...s, pub: {} }, 1),
   next: (s) => nextOrFinal(s, round),

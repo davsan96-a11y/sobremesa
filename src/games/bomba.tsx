@@ -6,7 +6,7 @@ import { Awards, RoundTitle, pickUnused, playerIds, playerOf, type GameDef, type
 
 /**
  * La bomba: palabra encadenada. Todos los móviles hacen tic-tac y la bomba explota a la vez en un
- * momento al azar (20–60 s, lo decide el servidor). Quien tenga el cojín cuando explote pierde una
+ * momento al azar (entre bomb_min y bomb_max, lo decide el servidor). Quien tenga el cojín cuando explote pierde una
  * vida (−1 punto). Cuando alguien se queda sin vidas, se acaba.
  */
 function lives(state: GameState): Record<string, number> {
@@ -28,6 +28,7 @@ export const bomba: GameDef = {
   howto:
     'Os pasáis un cojín (la «bomba»). Quien lo tiene dice una palabra que empiece por la última sílaba de la anterior y lo pasa. Los móviles hacen tic-tac y la bomba explota cuando menos lo esperáis: quien la tenga pierde una vida.',
   min: 2,
+  rec: 3,
   usesRounds: false,
   start: (s) => round({ ...s, pub: {} }, 1),
   next: (s) => {
@@ -121,7 +122,7 @@ function BombaView({ state, host, now }: ViewProps) {
           className="btn btn-primary btn-huge"
           onClick={() => {
             unlockAudio();
-            return host({ stage: 'ticking', timer: { min_ms: 20000, max_ms: 60000 } });
+            return host({ stage: 'ticking', timer: { min_ms: (state.settings.bomb_min ?? 30) * 1000, max_ms: (state.settings.bomb_max ?? 90) * 1000 } });
           }}
         >
           💣 Encender la bomba
@@ -148,14 +149,22 @@ function Lives({ state, l }: { state: GameState; l: Record<string, number> }) {
   );
 }
 
-/** Tic-tac a ritmo fijo (no delata cuándo explota) y explosión a la vez en todos los móviles */
+/** Cada cuánto suena el tic-tac según lo que falta: espaciado al principio y cada vez más rápido al final */
+export function tickGap(remainingMs: number) {
+  return Math.max(70, Math.min(1000, 60 + remainingMs * 0.03));
+}
+
+/** Tic-tac de bomba que acelera al acercarse el final y explosión a la vez en todos los móviles */
 function Ticking({ state, now }: { state: GameState; now: () => number }) {
   const [boom, setBoom] = useState(false);
+  const [gap, setGap] = useState(1000);
   const fired = useRef(false);
   useEffect(() => {
     unlockAudio();
-    const t = window.setInterval(() => {
-      if (state.deadline && now() >= state.deadline) {
+    let t = 0;
+    const tick = () => {
+      const left = (state.deadline ?? 0) - now();
+      if (!state.deadline || left <= 0) {
         if (!fired.current) {
           fired.current = true;
           setBoom(true);
@@ -167,9 +176,14 @@ function Ticking({ state, now }: { state: GameState; now: () => number }) {
         }
         return;
       }
-      if (state.settings.sound) beep(1200, 40, 0.15);
-    }, 500);
-    return () => window.clearInterval(t);
+      const g = tickGap(left);
+      setGap(g);
+      if (state.settings.sound) beep(g < 200 ? 1600 : g < 500 ? 1400 : 1200, 40, 0.15);
+      if (g < 300) vibrate(20);
+      t = window.setTimeout(tick, Math.min(g, left));
+    };
+    tick();
+    return () => window.clearTimeout(t);
   }, [state.deadline, state.settings.sound, now]);
   if (boom) {
     return (
@@ -180,7 +194,7 @@ function Ticking({ state, now }: { state: GameState; now: () => number }) {
   }
   return (
     <div className="center-block">
-      <div className="bomb pulse" data-testid="ticking">
+      <div className="bomb pulse" data-testid="ticking" style={{ animationDuration: `${Math.max(140, gap)}ms` }}>
         💣
       </div>
       <h1 className="title center">¡Tic, tac…!</h1>

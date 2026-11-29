@@ -90,6 +90,7 @@ export const pareja: GameDef = {
   howto:
     'Cada uno recibe en secreto una palabra que forma pareja con la de otro (Sal → Pimienta). Levantaos y buscad a vuestra pareja dando pistas, sin decir la palabra. Cuando creas que la has encontrado, elígela en el móvil: si os elegís los dos y acertáis, ¡encontrada!',
   min: 2,
+  rec: 4,
   usesRounds: true,
   start: (s) => round({ ...s, pub: {} }, 1),
   next: (s) => nextOrFinal(s, round),

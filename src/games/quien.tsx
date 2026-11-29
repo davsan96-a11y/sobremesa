@@ -68,6 +68,7 @@ export const quien: GameDef = {
   howto:
     'Todos contestáis en secreto la misma pregunta (¿qué te llevarías a una isla desierta?). Después salen las respuestas una a una y votáis de quién es. Acertar: +2. Si no te pillan: +1 por cada despistado.',
   min: 3,
+  rec: 4,
   usesRounds: true,
   start: (s) => round({ ...s, pub: {} }, 1),
   next: (s) => {

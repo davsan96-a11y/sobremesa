@@ -69,6 +69,7 @@ export const sintonia: GameDef = {
   howto:
     'Por parejas: sale un tema («una fruta») y cada uno escribe en secreto una palabra. Si escribís la misma, ¡sintonía!: +3 cada uno. Las parejas cambian cada ronda.',
   min: 2,
+  rec: 3,
   usesRounds: true,
   start: (s) => round({ ...s, pub: {} }, 1),
   next: (s) => nextOrFinal(s, round),
