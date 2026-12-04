@@ -2055,3 +2055,9 @@ p {
   justify-content: center;
   min-height: 80vh;
 }
+
+/* Impostor: curiosidad (texto largo en la tarjeta) */
+.secret-word.fact-text {
+  font-size: 1.15rem;
+  line-height: 1.35;
+}

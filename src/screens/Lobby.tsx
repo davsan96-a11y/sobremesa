@@ -4,6 +4,7 @@ import type { Settings } from '../lib/types';
 import { HostBar, HostButton, Logo, QrCode, useUi } from '../components/ui';
 import { GameFooter } from '../components/GameFooter';
 import { GAMES, gameDef } from '../games';
+import { IMP_MODES, impModeOf } from '../games/impostorWords';
 import type { PhaseProps } from './Game';
 
 /** Cambios de ajustes pendientes: "Empezar" los espera */
@@ -98,6 +99,10 @@ export function Lobby(props: PhaseProps) {
               </>
             )}
             {state.settings.game === 'dibujo' && <span className="chip">✏️ {state.settings.draw_s} s por dibujo</span>}
+            {state.settings.game === 'impostor' && (() => {
+              const m = IMP_MODES.find((x) => x.id === impModeOf(state.settings.imp_mode))!;
+              return <span className="chip" data-testid="imp-mode-chip">{m.icon} {m.name}</span>;
+            })()}
             <span className="chip">👥 {def.rec}+ recomendado</span>
           </div>
         </div>
@@ -188,6 +193,22 @@ function SettingsEditor({ state, session, run, refresh }: PhaseProps) {
                 +
               </button>
             </div>
+          </div>
+        )}
+        {s.game === 'impostor' && (
+          <div data-testid="imp-modes">
+            <span className="text">Tipo de partida</span>
+            <div className="cat-grid">
+              {IMP_MODES.map((m) => {
+                const on = impModeOf(s.imp_mode) === m.id;
+                return (
+                  <button key={m.id} className={`cat-btn ${on ? 'is-on' : ''}`} aria-pressed={on} onClick={() => update({ imp_mode: m.id })}>
+                    {m.icon} {m.name}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="muted small">{IMP_MODES.find((m) => m.id === impModeOf(s.imp_mode))!.desc}</p>
           </div>
         )}
         {s.game === 'dibujo' && (

@@ -349,3 +349,57 @@ test('un solo móvil: impostor pasando el móvil y bomba', async ({ browser }) =
   await expect(page.getByText('Fin de la partida')).toBeVisible();
   await ctx.close();
 });
+
+test('un solo móvil: modos del impostor (pista, infiltrado, curiosidad falsa)', async ({ browser }) => {
+  test.setTimeout(120000);
+  const ctx = await browser.newContext({ viewport: { width: 375, height: 667 } });
+  const page = await ctx.newPage();
+  await page.goto('./');
+  await page.getByRole('button', { name: '📱 Jugar con un solo móvil' }).click();
+  for (const n of ['Ana', 'Berto', 'Carla', 'Dani']) {
+    await page.getByLabel('Nombre del jugador').fill(n);
+    await page.getByRole('button', { name: 'Añadir' }).click();
+  }
+  await page.getByRole('button', { name: '🕵️ El impostor' }).click();
+  const deal = async () => {
+    const roles: { title: string; sub: string }[] = [];
+    for (let i = 0; i < 4; i++) {
+      await page.getByRole('button', { name: /: ver mi tarjeta$/ }).click();
+      const card = page.getByTestId('card');
+      roles.push({ title: (await page.getByTestId('local-role').textContent())!.trim(), sub: (await card.locator('.muted').textContent())! });
+      await page.getByRole('button', { name: /^Tapar/ }).click();
+    }
+    return roles;
+  };
+  // Con pista
+  await page.getByTestId('local-modes').getByRole('button', { name: /Con pista/ }).click();
+  await page.getByRole('button', { name: 'Repartir tarjetas' }).click();
+  let r = await deal();
+  expect(r.filter((x) => x.sub.includes('Tu pista'))).toHaveLength(1);
+  await page.getByRole('button', { name: '🗳️ Ya hemos votado' }).click();
+  await page.getByTestId('local-vote').getByRole('button').first().click();
+  // Infiltrado: nadie ve «impostor»; 3 iguales y 1 distinta
+  await page.getByRole('button', { name: '‹ Cambiar de juego' }).click();
+  await page.getByRole('button', { name: '🕵️ El impostor' }).click();
+  await page.getByTestId('local-modes').getByRole('button', { name: /Infiltrado/ }).click();
+  await page.getByRole('button', { name: 'Repartir tarjetas' }).click();
+  r = await deal();
+  expect(r.some((x) => x.title.includes('impostor'))).toBe(false);
+  expect(new Set(r.map((x) => x.title)).size).toBe(2);
+  await page.getByRole('button', { name: '🗳️ Ya hemos votado' }).click();
+  await page.getByTestId('local-vote').getByRole('button').first().click();
+  await expect(page.getByTestId('local-reveal')).toContainText('el impostor tenía');
+  // Curiosidad falsa
+  await page.getByRole('button', { name: '‹ Cambiar de juego' }).click();
+  await page.getByRole('button', { name: '🕵️ El impostor' }).click();
+  await page.getByTestId('local-modes').getByRole('button', { name: /curiosidad falsa/ }).click();
+  await page.getByRole('button', { name: 'Repartir tarjetas' }).click();
+  r = await deal();
+  expect(r.filter((x) => x.sub.includes('MENTIRA'))).toHaveLength(1);
+  expect(r.filter((x) => x.sub.includes('verdad.'))).toHaveLength(3);
+  const fake = r.find((x) => x.sub.includes('MENTIRA'))!.title;
+  await page.getByRole('button', { name: '🗳️ Ya hemos votado' }).click();
+  await page.getByTestId('local-vote').getByRole('button').first().click();
+  await expect(page.getByTestId('local-word')).toHaveText(fake);
+  await page.screenshot({ path: 'screenshots/84-movil-curiosidad.png' });
+});

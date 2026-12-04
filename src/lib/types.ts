@@ -11,6 +11,8 @@ export interface Settings {
   bomb_max: number;
   /** Dibujo: segundos para dibujar en cada ronda */
   draw_s: number;
+  /** El impostor: tipo de partida */
+  imp_mode: 'clasico' | 'categoria' | 'pista' | 'pista_cat' | 'infiltrado' | 'bulo';
   sound: boolean;
   theme: 'neutral' | 'xmas';
 }

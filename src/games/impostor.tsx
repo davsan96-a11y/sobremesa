@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { GameState, Ops } from '../lib/types';
-import { impostorsFor, pickImpostorWord } from './impostorWords';
+import { cardText, dealImpostor, impModeOf, impostorsFor, showsCat, IMP_MODES, type ImpCard } from './impostorWords';
 import {
   Awards,
   RoundTitle,
@@ -21,14 +21,17 @@ import {
  * Por turnos cada uno dice una palabra relacionada; luego se vota. Si pilláis al impostor, +2 a quien le
  * votó; si se escapa, +3 al impostor.
  */
-type Priv = { impostor: boolean; cat: string; icon: string; word?: string };
+type Priv = ImpCard;
 
 function round(state: GameState, n: number): Ops {
   const ids = playerIds(state);
-  const { cat, icon, word, used } = pickImpostorWord(null, state.pub?.used);
+  const mode = impModeOf(state.settings.imp_mode);
   const imps = shuffle(ids).slice(0, impostorsFor(ids.length));
-  const priv: Record<string, Priv> = {};
-  for (const id of ids) priv[id] = imps.includes(id) ? { impostor: true, cat, icon } : { impostor: false, cat, icon, word };
+  const d = dealImpostor(mode, ids, imps, null, state.pub?.used);
+  const priv = d.cards;
+  const used = d.used;
+  const cat = showsCat(mode) ? d.cat : null;
+  const icon = d.icon;
   // Empieza cualquiera menos un impostor (si no, lo tiene muy difícil)
   const order = shuffle(ids);
   while (imps.includes(order[0]) && ids.length > imps.length) order.push(order.shift()!);
@@ -38,7 +41,7 @@ function round(state: GameState, n: number): Ops {
     stage: 'words',
     timer: null,
     priv,
-    pub: { used, cat, icon, order, in_play: ids, n_imp: imps.length },
+    pub: { used, cat, icon, mode, order, in_play: ids, n_imp: imps.length },
   };
 }
 
@@ -48,7 +51,12 @@ export function resolve(state: GameState): Ops {
   const imps = Object.entries(all)
     .filter(([, p]) => p.impostor)
     .map(([id]) => id);
-  const word = Object.values(all).find((p) => !p.impostor)?.word ?? '';
+  const mode = impModeOf(state.pub.mode);
+  const word =
+    mode === 'bulo'
+      ? imps.map((id) => all[id]?.fact).join(' / ')
+      : Object.values(all).find((p) => !p.impostor)?.word ?? '';
+  const decoy = mode === 'infiltrado' ? all[imps[0]]?.word ?? '' : '';
   const votes = entriesOf<string>(state, 'vote');
   const tally: Record<string, number> = {};
   for (const v of votes) tally[v.value] = (tally[v.value] ?? 0) + 1;
@@ -58,7 +66,7 @@ export function resolve(state: GameState): Ops {
   const awards = caught
     ? votes.filter((v) => imps.includes(v.value) && !imps.includes(v.player_id)).map((v) => ({ player: v.player_id, points: 2, reason: '🕵️ pilló al impostor' }))
     : imps.map((id) => ({ player: id, points: 3, reason: '🎭 se escapó' }));
-  return awardOps('reveal', awards, { imps, word, tally, caught, top: max > 0 && top.length === 1 ? top[0] : null });
+  return awardOps('reveal', awards, { imps, word, decoy, tally, caught, top: max > 0 && top.length === 1 ? top[0] : null });
 }
 
 export const impostor: GameDef = {
@@ -67,7 +75,7 @@ export const impostor: GameDef = {
   name: 'El impostor',
   desc: 'Uno no sabe la palabra',
   howto:
-    'Todos reciben la misma palabra en secreto… menos el impostor, que solo sabe la categoría. Por turnos, cada uno dice una palabra relacionada (sin pasarse, que el impostor escucha). Luego votáis quién es. Si le pilláis: +2 a quien le votó. Si se escapa: +3 al impostor.',
+    'Todos reciben la misma palabra en secreto… menos el impostor. Elige el tipo de partida: clásico, con categoría, con pista, pista y categoría, infiltrado (tiene otra palabra y no lo sabe) o la curiosidad falsa. Por turnos, cada uno dice una palabra relacionada (sin pasarse, que el impostor escucha). Luego votáis quién es. Si le pilláis: +2 a quien le votó. Si se escapa: +3 al impostor.',
   min: 3,
   rec: 4,
   usesRounds: true,
@@ -88,21 +96,15 @@ export function SecretCard({ p, testId = 'secret' }: { p: Priv; testId?: string 
     <button className={`card secret-card ${show ? 'is-open' : ''}`} onClick={() => setShow((v) => !v)} data-testid={testId}>
       <span className="label">Tu tarjeta (que nadie la vea)</span>
       {show ? (
-        p.impostor ? (
-          <>
-            <b className="secret-word imp-word">🎭 Eres el impostor</b>
-            <span className="muted small">
-              Pista: la categoría es {p.icon} <b>{p.cat}</b>. ¡Disimula!
-            </span>
-          </>
-        ) : (
-          <>
-            <b className="secret-word">{p.word}</b>
-            <span className="muted small">
-              {p.icon} {p.cat} · No eres el impostor
-            </span>
-          </>
-        )
+        (() => {
+          const t = cardText(p);
+          return (
+            <>
+              <b className={`secret-word ${t.imp ? 'imp-word' : ''} ${p.mode === 'bulo' ? 'fact-text' : ''}`}>{t.title}</b>
+              <span className="muted small">{t.sub}</span>
+            </>
+          );
+        })()
       ) : (
         <b className="secret-word">👆 Toca para verla</b>
       )}
@@ -129,7 +131,13 @@ function ImpostorView({ state, submit, host }: ViewProps) {
             {imps.map((id) => `${playerOf(state, id)?.emoji} ${playerOf(state, id)?.name}`).join(' y ')}
           </h1>
           <p className="center">
-            La palabra era <b data-testid="impostor-word">{state.pub.word}</b>
+            {state.pub.mode === 'bulo' ? 'La curiosidad falsa era' : 'La palabra era'} <b data-testid="impostor-word">{state.pub.word}</b>
+            {state.pub.decoy && (
+              <>
+                {' '}
+                · el impostor tenía <b>{state.pub.decoy}</b>
+              </>
+            )}
           </p>
           <p className="center big-verdict">{state.pub.caught ? '🕵️ ¡Le habéis pillado!' : '🎭 ¡Se ha escapado!'}</p>
         </div>
@@ -184,17 +192,24 @@ function ImpostorView({ state, submit, host }: ViewProps) {
   }
 
   // words
+  const mode = impModeOf(state.pub.mode);
   const first = playerOf(state, order[0]);
   return (
     <>
       <RoundTitle state={state} />
       <p className="center muted">
-        Categoría: {state.pub.icon} <b>{state.pub.cat}</b>
+        {IMP_MODES.find((m) => m.id === mode)?.icon} {IMP_MODES.find((m) => m.id === mode)?.name}
+        {state.pub.cat && (
+          <>
+            {' '}
+            · Categoría: {state.pub.icon} <b>{state.pub.cat}</b>
+          </>
+        )}
         {nImp > 1 && ' · hay 2 impostores'}
       </p>
       <SecretCard p={priv} />
       <div className="card">
-        <span className="label">Orden para decir una palabra</span>
+        <span className="label">{mode === 'bulo' ? 'Orden para leer la curiosidad' : 'Orden para decir una palabra'}</span>
         <ol className="order-list" data-testid="order">
           {order.map((id) => (
             <li key={id}>
@@ -203,8 +218,9 @@ function ImpostorView({ state, submit, host }: ViewProps) {
           ))}
         </ol>
         <p className="muted small">
-          Empieza {first?.name}. Cada uno dice una sola palabra que tenga que ver, sin ponérselo fácil al impostor.
-          Podéis dar dos vueltas.
+          {mode === 'bulo'
+            ? `Empieza ${first?.name}. Cada uno lee su curiosidad en voz alta; podéis preguntar y discutir. Luego votad quién tiene la falsa.`
+            : `Empieza ${first?.name}. Cada uno dice una sola palabra que tenga que ver, sin ponérselo fácil al impostor. Podéis dar dos vueltas.`}
         </p>
       </div>
       {state.is_host ? (

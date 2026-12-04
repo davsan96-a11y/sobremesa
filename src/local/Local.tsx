@@ -5,7 +5,7 @@ import { Logo, useUi } from '../components/ui';
 import { EMOJIS_NEUTRAL, EMOJIS_XMAS } from '../screens/JoinForm';
 import { BOMBA_WORDS } from '../games/banks';
 import { tickGap } from '../games/bomba';
-import { IMPOSTOR_WORDS, impostorsFor, pickImpostorWord } from '../games/impostorWords';
+import { IMPOSTOR_WORDS, IMP_MODES, cardText, dealImpostor, impostorsFor, showsCat, type ImpCard, type ImpMode } from '../games/impostorWords';
 import { shuffle } from '../games/framework';
 
 /**
@@ -157,7 +157,7 @@ function Setup({
 
 // ───────── El impostor pasándose el móvil ─────────
 
-type Deal = { word: string; cat: string; icon: string; imps: string[]; order: string[] };
+type Deal = { word: string; decoy: string; cat: string; icon: string; imps: string[]; order: string[]; mode: ImpMode; cards: Record<string, ImpCard> };
 type IStage = { s: 'cats' } | { s: 'pass'; i: number } | { s: 'see'; i: number } | { s: 'talk' } | { s: 'vote' } | { s: 'reveal'; voted: string | null };
 
 function LocalImpostor({
@@ -172,6 +172,7 @@ function LocalImpostor({
   onExit: () => void;
 }) {
   const [cats, setCats] = useState<string[]>([]);
+  const [mode, setMode] = useState<ImpMode>('categoria');
   const [nImp, setNImp] = useState(() => impostorsFor(players.length));
   const [used, setUsed] = useState<string[]>([]);
   const [deal, setDeal] = useState<Deal | null>(null);
@@ -179,12 +180,13 @@ function LocalImpostor({
   const maxImp = Math.max(1, Math.floor((players.length - 1) / 2));
 
   const newRound = () => {
-    const w = pickImpostorWord(cats, used);
-    setUsed(w.used);
-    const imps = shuffle(players.map((p) => p.id)).slice(0, Math.min(nImp, maxImp));
-    const order = shuffle(players.map((p) => p.id));
+    const ids = players.map((p) => p.id);
+    const imps = shuffle(ids).slice(0, Math.min(nImp, maxImp));
+    const d = dealImpostor(mode, ids, imps, cats, used);
+    setUsed(d.used);
+    const order = shuffle(ids);
     while (imps.includes(order[0])) order.push(order.shift()!);
-    setDeal({ word: w.word, cat: w.cat, icon: w.icon, imps, order });
+    setDeal({ word: d.word, decoy: d.decoy, cat: d.cat, icon: d.icon, imps, order, mode, cards: d.cards });
     setSt({ s: 'pass', i: 0 });
   };
   const P = (id: string | null | undefined) => players.find((p) => p.id === id);
@@ -193,8 +195,19 @@ function LocalImpostor({
     return (
       <div className="page">
         <h1 className="title center">🕵️ El impostor</h1>
+        <div className="card" data-testid="local-modes">
+          <span className="label">Tipo de partida</span>
+          <div className="cat-grid">
+            {IMP_MODES.map((m) => (
+              <button key={m.id} className={`cat-btn ${mode === m.id ? 'is-on' : ''}`} aria-pressed={mode === m.id} onClick={() => setMode(m.id)}>
+                {m.icon} {m.name}
+              </button>
+            ))}
+          </div>
+          <p className="muted small">{IMP_MODES.find((m) => m.id === mode)!.desc}</p>
+        </div>
         <div className="card">
-          <span className="label">Categorías</span>
+          <span className="label">{mode === 'bulo' ? 'Categorías (no se usan en este modo)' : 'Categorías'}</span>
           <div className="cat-grid">
             <button className={`cat-btn ${cats.length === 0 ? 'is-on' : ''}`} aria-pressed={cats.length === 0} onClick={() => setCats([])}>
               🎲 Todas
@@ -226,8 +239,7 @@ function LocalImpostor({
             </div>
           </div>
           <p className="muted small">
-            Os pasáis el móvil: cada uno ve su tarjeta en secreto. Todos tienen la misma palabra menos el impostor,
-            que solo sabe la categoría.
+            Os pasáis el móvil: cada uno ve su tarjeta en secreto.
           </p>
         </div>
         <button className="btn btn-primary btn-huge" onClick={newRound}>
@@ -242,7 +254,6 @@ function LocalImpostor({
 
   if (st.s === 'pass' || st.s === 'see') {
     const p = players[st.i];
-    const imp = deal.imps.includes(p.id);
     const last = st.i === players.length - 1;
     if (st.s === 'pass')
       return (
@@ -262,25 +273,17 @@ function LocalImpostor({
       <div className="page pass-page" data-testid="card">
         <p className="round-label">{p.name}, tu tarjeta</p>
         <div className={`card secret-card is-open`}>
-          {imp ? (
-            <>
-              <b className="secret-word imp-word" data-testid="local-role">
-                🎭 Eres el impostor
-              </b>
-              <span className="muted">
-                Pista: la categoría es {deal.icon} <b>{deal.cat}</b>
-              </span>
-            </>
-          ) : (
-            <>
-              <b className="secret-word" data-testid="local-role">
-                {deal.word}
-              </b>
-              <span className="muted">
-                {deal.icon} {deal.cat} · No eres el impostor
-              </span>
-            </>
-          )}
+          {(() => {
+            const t = cardText(deal.cards[p.id]);
+            return (
+              <>
+                <b className={`secret-word ${t.imp ? 'imp-word' : ''} ${deal.mode === 'bulo' ? 'fact-text' : ''}`} data-testid="local-role">
+                  {t.title}
+                </b>
+                <span className="muted">{t.sub}</span>
+              </>
+            );
+          })()}
         </div>
         <button className="btn btn-primary btn-huge" onClick={() => setSt(last ? { s: 'talk' } : { s: 'pass', i: st.i + 1 })}>
           {last ? 'Tapar y empezar' : 'Tapar y pasar el móvil'}
@@ -293,7 +296,8 @@ function LocalImpostor({
     return (
       <div className="page">
         <p className="round-label">
-          Categoría: {deal.icon} {deal.cat}
+          {IMP_MODES.find((m) => m.id === deal.mode)?.icon} {IMP_MODES.find((m) => m.id === deal.mode)?.name}
+          {showsCat(deal.mode) ? ` · ${deal.icon} ${deal.cat}` : ''}
           {deal.imps.length > 1 ? ' · 2 impostores' : ''}
         </p>
         <h1 className="title center">Empieza {P(deal.order[0])?.name}</h1>
@@ -306,7 +310,11 @@ function LocalImpostor({
               </li>
             ))}
           </ol>
-          <p className="muted small">Cada uno dice una palabra relacionada. Podéis dar dos vueltas. Luego, a votar a mano alzada.</p>
+          <p className="muted small">
+            {deal.mode === 'bulo'
+              ? 'Cada uno lee su curiosidad en voz alta. Discutid cuál es la falsa y votad a mano alzada.'
+              : 'Cada uno dice una palabra relacionada. Podéis dar dos vueltas. Luego, a votar a mano alzada.'}
+          </p>
         </div>
         <button className="btn btn-primary btn-huge" onClick={() => setSt({ s: 'vote' })}>
           🗳️ Ya hemos votado
@@ -354,7 +362,8 @@ function LocalImpostor({
           {deal.imps.map((id) => `${P(id)?.emoji} ${P(id)?.name}`).join(' y ')}
         </h1>
         <p className="center">
-          La palabra era <b data-testid="local-word">{deal.word}</b>
+          {deal.mode === 'bulo' ? 'La curiosidad falsa era' : 'La palabra era'} <b data-testid="local-word">{deal.word}</b>
+          {deal.decoy && <> · el impostor tenía <b>{deal.decoy}</b></>}
         </p>
         <p className="center muted small">
           {caught ? '+1 a todos los que no eran impostores.' : '+2 al impostor.'}
