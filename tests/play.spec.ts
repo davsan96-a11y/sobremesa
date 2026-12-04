@@ -112,12 +112,22 @@ test('¿mentira o verdad?: el lector ve la verdad, los demás votan', async ({ b
   await finish(host, all);
 });
 
-test('dibujo en 10 s: dibujar, votar y puntos', async ({ browser }) => {
+test('dibujo rápido: tiempo elegido, dibujar, votar y puntos', async ({ browser }) => {
   test.setTimeout(120000);
   const { host, code, others, all } = await setup(browser, 3, /Dibujo/);
+  await expect(host.page.getByTestId('draw-s')).toHaveText('10 s');
+  await host.page.getByRole('button', { name: 'Más segundos' }).click();
+  await expect(host.page.getByTestId('draw-s')).toHaveText('15 s');
+  await expect(others[0].page.getByTestId('settings-summary')).toContainText('15 s por dibujo');
   await startGame(host);
   await waitPhase(all, 'play');
+  await expect(others[0].page.getByTestId('draw-time')).toContainText('15 segundos');
   await host.page.getByRole('button', { name: '🎨 ¡A dibujar!' }).click();
+  await expect.poll(async () => (await stateOf(host, code)).deadline).toBeTruthy();
+  const st = await stateOf(host, code);
+  const span = st.deadline - st.server_now;
+  expect(span).toBeGreaterThan(15000);
+  expect(span).toBeLessThan(19500);
   await Promise.all(
     all.map(async (p, i) => {
       const c = p.page.getByTestId('canvas');

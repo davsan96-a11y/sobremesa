@@ -19,10 +19,11 @@ import {
 } from './framework';
 
 /**
- * Mismo dibujo, 10 segundos: todos dibujan lo mismo a la vez con el dedo. Luego sale la galería y
+ * Dibujo rápido: todos dibujan lo mismo a la vez con el dedo. Luego sale la galería y
  * cada uno vota su favorito (no el suyo). +2 por voto recibido y +3 al más votado.
  */
-const DRAW_MS = 10000;
+/** Tiempo de dibujo de la sala (10 s si no se ha elegido) */
+const drawMs = (state: { settings: { draw_s?: number } }) => (state.settings.draw_s ?? 10) * 1000;
 const LEAD_MS = 3500;
 type Stroke = number[]; // x0,y0,x1,y1… en 0..1000
 
@@ -46,10 +47,10 @@ function results(state: GameState): Ops {
 export const dibujo: GameDef = {
   id: 'dibujo',
   icon: '🎨',
-  name: 'Dibujo en 10 s',
+  name: 'Dibujo rápido',
   desc: 'Todos dibujan lo mismo… rápido',
   howto:
-    'Sale una palabra (un reno) y todos la dibujáis con el dedo a la vez en 10 segundos. Después se ven todos los dibujos y cada uno vota su favorito. +2 por voto y +3 al más votado.',
+    'Sale una palabra (un reno) y todos la dibujáis con el dedo a la vez y con poco tiempo (lo elige el anfitrión). Después se ven todos los dibujos y cada uno vota su favorito. +2 por voto y +3 al más votado.',
   min: 2,
   rec: 3,
   usesRounds: true,
@@ -83,13 +84,13 @@ function DibujoView({ state, submit, host, now }: ViewProps) {
         <p className="center big-theme" data-testid="draw-word">
           {state.pub.word}
         </p>
-        <p className="center muted small">Tendréis 10 segundos. ¡Con el dedo!</p>
+        <p className="center muted small" data-testid="draw-time">Tendréis {state.settings.draw_s ?? 10} segundos. ¡Con el dedo!</p>
         {state.is_host ? (
           <button
             className="btn btn-primary btn-huge"
             onClick={() => {
               unlockAudio();
-              return host({ stage: 'draw', timer: { min_ms: LEAD_MS + DRAW_MS, max_ms: LEAD_MS + DRAW_MS } });
+              return host({ stage: 'draw', timer: { min_ms: LEAD_MS + drawMs(state), max_ms: LEAD_MS + drawMs(state) } });
             }}
           >
             🎨 ¡A dibujar!
@@ -171,10 +172,10 @@ function DibujoView({ state, submit, host, now }: ViewProps) {
   );
 }
 
-/** 3, 2, 1 y lienzo durante 10 s; al acabar se envía solo */
+/** 3, 2, 1 y lienzo durante el tiempo elegido; al acabar se envía solo */
 function DrawRound({ state, submit, now }: Pick<ViewProps, 'state' | 'submit' | 'now'>) {
   const end = state.deadline ?? 0;
-  const start = end - DRAW_MS;
+  const start = end - drawMs(state);
   const [left, setLeft] = useState(() => end - now());
   const strokes = useRef<Stroke[]>([]);
   const sent = useRef(false);

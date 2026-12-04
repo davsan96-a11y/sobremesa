@@ -97,6 +97,7 @@ export function Lobby(props: PhaseProps) {
                 <span className="chip">💣 {fmtSec(state.settings.bomb_min)}–{fmtSec(state.settings.bomb_max)}</span>
               </>
             )}
+            {state.settings.game === 'dibujo' && <span className="chip">✏️ {state.settings.draw_s} s por dibujo</span>}
             <span className="chip">👥 {def.rec}+ recomendado</span>
           </div>
         </div>
@@ -184,6 +185,20 @@ function SettingsEditor({ state, session, run, refresh }: PhaseProps) {
               </button>
               <b data-testid="lives-value">{s.lives}</b>
               <button aria-label="Más vidas" disabled={s.lives >= 9} onClick={() => update({ lives: s.lives + 1 })}>
+                +
+              </button>
+            </div>
+          </div>
+        )}
+        {s.game === 'dibujo' && (
+          <div className="row-between">
+            <span className="text">Segundos para dibujar</span>
+            <div className="stepper">
+              <button aria-label="Menos segundos" disabled={s.draw_s <= 5} onClick={() => update({ draw_s: s.draw_s - 5 })}>
+                −
+              </button>
+              <b data-testid="draw-s">{s.draw_s} s</b>
+              <button aria-label="Más segundos" disabled={s.draw_s >= 120} onClick={() => update({ draw_s: s.draw_s + 5 })}>
                 +
               </button>
             </div>

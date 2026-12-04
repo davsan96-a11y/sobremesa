@@ -9,6 +9,8 @@ export interface Settings {
   /** La bomba: explota entre bomb_min y bomb_max segundos */
   bomb_min: number;
   bomb_max: number;
+  /** Dibujo: segundos para dibujar en cada ronda */
+  draw_s: number;
   sound: boolean;
   theme: 'neutral' | 'xmas';
 }
