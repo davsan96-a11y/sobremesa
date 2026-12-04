@@ -7,13 +7,14 @@ import { Home } from './screens/Home';
 import { JoinForm } from './screens/JoinForm';
 import { Recover } from './screens/Recover';
 import { Game } from './screens/Game';
+import { Local } from './local/Local';
 
 export function App() {
   const route = useRoute();
   const { toast } = useUi();
   const [session, setSession] = useState<Session | null>(loadSession);
 
-  // Al abrir la web con una sesión guardada, volver directamente a la partida
+  // Al abrir la web con una sesión guardada, volver directamente a la partida (no si se va al modo de un móvil)
   useEffect(() => {
     if (route.name === 'home' && session) navigate(`sala/${session.roomCode}`, true);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -34,6 +35,8 @@ export function App() {
   );
 
   switch (route.name) {
+    case 'local':
+      return <Local />;
     case 'create':
       return <JoinForm key="create" mode="create" onSession={onSession} />;
     case 'join':

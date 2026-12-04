@@ -33,6 +33,9 @@ export function Home({ session, onForget }: { session: Session | null; onForget:
         <button className="btn btn-outline" onClick={() => navigate('crear')}>
           Crear sala
         </button>
+        <button className="btn btn-soft" onClick={() => navigate('movil')}>
+          📱 Jugar con un solo móvil
+        </button>
         {session && (
           <button className="btn btn-soft" onClick={() => navigate(`sala/${session.roomCode}`)}>
             Volver a mi partida · sala {session.roomCode}

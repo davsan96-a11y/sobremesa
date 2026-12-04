@@ -2006,3 +2006,52 @@ p {
   font-weight: 700;
   color: var(--accent);
 }
+
+.order-list {
+  margin: 6px 0;
+  padding-left: 1.4em;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.imp-word {
+  color: var(--danger, #e0453a);
+}
+.big-verdict {
+  font-size: 1.3rem;
+  font-weight: 800;
+}
+
+.cat-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.cat-btn {
+  border: 2px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 8px 12px;
+  font: inherit;
+  font-size: 0.9rem;
+  min-height: 40px;
+  cursor: pointer;
+}
+.cat-btn.is-on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 18%, var(--surface));
+  font-weight: 700;
+}
+.emoji-btn {
+  background: none;
+  border: none;
+  font-size: 1.4rem;
+  cursor: pointer;
+  padding: 0;
+}
+.pass-page {
+  justify-content: center;
+  min-height: 80vh;
+}

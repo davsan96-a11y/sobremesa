@@ -6,7 +6,8 @@ export type Route =
   | { name: 'create' }
   | { name: 'recover'; code: string }
   | { name: 'rejoin'; code: string }
-  | { name: 'room'; code: string };
+  | { name: 'room'; code: string }
+  | { name: 'local' };
 
 const cleanCode = (c: string | undefined | null) =>
   (c || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
@@ -19,6 +20,8 @@ export function parseRoute(): Route {
       return { name: 'room', code: cleanCode(arg) };
     case 'unirse':
       return { name: 'join', code: cleanCode(arg) };
+    case 'movil':
+      return { name: 'local' };
     case 'crear':
       return { name: 'create' };
     case 'anfitrion':

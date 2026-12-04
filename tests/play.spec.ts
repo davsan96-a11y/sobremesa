@@ -264,3 +264,88 @@ test('la bomba: tic-tac, explota a la vez y se pierde una vida', async ({ browse
   const pts = await points(host, code);
   expect(pts).toMatchObject({ Berto: -1, Host: 0, Ana: 0 });
 });
+
+test('el impostor online: tarjetas secretas, votación y pillado', async ({ browser }) => {
+  test.setTimeout(150000);
+  const { host, code, others, all } = await setup(browser, 4, /El impostor/);
+  await startGame(host);
+  await waitPhase(all, 'play');
+  // Cada uno solo ve lo suyo: tres con la palabra y uno impostor
+  const privs = await Promise.all(all.map(async (p) => (await stateOf(p, code)).my_priv));
+  const imps = all.filter((_, i) => privs[i].impostor);
+  expect(imps).toHaveLength(1);
+  const word = privs.find((x) => !x.impostor).word;
+  expect(privs.every((x) => x.impostor || x.word === word)).toBe(true);
+  expect(privs.find((x) => x.impostor).word).toBeUndefined();
+  const imp = imps[0];
+  await imp.page.getByTestId('secret').click();
+  await expect(imp.page.getByTestId('secret')).toContainText('Eres el impostor');
+  const crew = all.find((p) => p !== imp)!;
+  await crew.page.getByTestId('secret').click();
+  await expect(crew.page.getByTestId('secret')).toContainText(word);
+  await shot(crew, '80-impostor-tarjeta');
+  await host.page.getByRole('button', { name: '🗳️ ¡A votar!' }).click();
+  await stage(others[0], 'vote');
+  // Todos votan al impostor (el impostor vota a otro)
+  for (const p of all) {
+    const target = p === imp ? all.find((x) => x !== imp)! : imp;
+    await p.page.getByTestId('vote-grid').getByRole('button', { name: new RegExp(target.name) }).click();
+  }
+  await stage(host, 'reveal');
+  await expect(others[0].page.getByTestId('impostor-reveal')).toContainText(imp.name);
+  await expect(others[0].page.getByTestId('impostor-word')).toHaveText(word);
+  await shot(others[0], '81-impostor-pillado');
+  const pts = await points(host, code);
+  for (const p of all) expect(pts[p.name] ?? 0).toBe(p === imp ? 0 : 2);
+});
+
+test('un solo móvil: impostor pasando el móvil y bomba', async ({ browser }) => {
+  test.setTimeout(120000);
+  const ctx = await browser.newContext({ viewport: { width: 375, height: 667 } });
+  const page = await ctx.newPage();
+  await page.goto('./');
+  await page.getByRole('button', { name: '📱 Jugar con un solo móvil' }).click();
+  for (const n of ['Ana', 'Berto', 'Carla', 'Dani']) {
+    await page.getByLabel('Nombre del jugador').fill(n);
+    await page.getByRole('button', { name: 'Añadir' }).click();
+  }
+  await expect(page.getByTestId('local-players').locator('li')).toHaveCount(4);
+  await page.getByRole('button', { name: '🕵️ El impostor' }).click();
+  await page.getByRole('button', { name: 'Repartir tarjetas' }).click();
+  const roles: string[] = [];
+  for (const n of ['Ana', 'Berto', 'Carla', 'Dani']) {
+    await expect(page.getByTestId('pass')).toContainText(`Pásale el móvil a`);
+    await page.getByRole('button', { name: /: ver mi tarjeta$/ }).click();
+    roles.push((await page.getByTestId('local-role').textContent())!.trim());
+    if (n === 'Ana') await page.screenshot({ path: 'screenshots/82-movil-tarjeta.png' });
+    await page.getByRole('button', { name: /^Tapar/ }).click();
+  }
+  expect(roles.filter((r) => r.includes('impostor'))).toHaveLength(1);
+  const word = roles.find((r) => !r.includes('impostor'))!;
+  expect(roles.filter((r) => r === word)).toHaveLength(3);
+  await expect(page.getByTestId('order')).toBeVisible();
+  await page.getByRole('button', { name: '🗳️ Ya hemos votado' }).click();
+  await page.getByTestId('local-vote').getByRole('button').first().click();
+  await expect(page.getByTestId('local-reveal')).toContainText('impostor era');
+  await expect(page.getByTestId('local-word')).toHaveText(word);
+  await page.screenshot({ path: 'screenshots/83-movil-revelado.png' });
+  // Los puntos se guardan en el móvil
+  await page.reload();
+  await expect(page.getByTestId('local-players')).toContainText('pts');
+  // La bomba con un solo móvil
+  await page.getByRole('button', { name: '💣 La bomba' }).click();
+  await page.getByRole('button', { name: 'Vidas de cada uno: menos' }).click();
+  await page.getByRole('button', { name: 'Vidas de cada uno: menos' }).click();
+  await page.getByRole('button', { name: 'Explota como pronto a: menos' }).click();
+  await page.getByRole('button', { name: 'Explota como pronto a: menos' }).click();
+  for (let i = 0; i < 8; i++) await page.getByRole('button', { name: 'Y como tarde a: menos' }).click();
+  await page.getByRole('button', { name: 'Empezar' }).click();
+  await expect(page.getByTestId('local-bomb-word')).not.toBeEmpty();
+  await page.getByRole('button', { name: '💣 Encender la bomba' }).click();
+  await expect(page.getByTestId('local-ticking')).toBeVisible();
+  await expect(page.getByTestId('local-boom')).toBeVisible({ timeout: 20000 });
+  await page.getByRole('button', { name: /Berto/ }).click();
+  await expect(page.getByTestId('local-loser')).toContainText('Berto pierde una vida');
+  await expect(page.getByText('Fin de la partida')).toBeVisible();
+  await ctx.close();
+});

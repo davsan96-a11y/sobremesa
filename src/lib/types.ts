@@ -1,5 +1,5 @@
 export type Phase = 'lobby' | 'play' | 'final';
-export type GameId = 'sintonia' | 'bomba' | 'pareja' | 'orden' | 'dibujo' | 'mentira' | 'quien';
+export type GameId = 'sintonia' | 'bomba' | 'pareja' | 'orden' | 'dibujo' | 'mentira' | 'quien' | 'impostor';
 
 export interface Settings {
   game: GameId;
