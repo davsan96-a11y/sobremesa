@@ -2061,3 +2061,409 @@ p {
   font-size: 1.15rem;
   line-height: 1.35;
 }
+
+/* ───────── Sala: botones claros de volver / disolver / salir ───────── */
+
+.game-top {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  min-height: 34px;
+}
+
+.top-btn {
+  position: absolute;
+  right: 0;
+  top: 0;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.footer-links {
+  gap: 8px;
+}
+
+.footer-row {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+}
+
+.footer-row .btn {
+  flex: 1;
+}
+
+.btn-small {
+  min-height: 44px;
+  font-size: 0.95rem;
+  padding: 8px 14px;
+  width: 100%;
+}
+
+.btn-danger-soft {
+  background: transparent;
+  border-color: color-mix(in srgb, var(--danger) 60%, transparent);
+  color: var(--danger);
+}
+
+/* ───────── Juegos nuevos ───────── */
+
+.opt-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.opt-list .btn {
+  min-height: 56px;
+  white-space: normal;
+  text-align: center;
+}
+
+.opt-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+}
+
+.opt-card.is-real {
+  border-color: var(--ok);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ok) 50%, transparent);
+}
+
+.bars {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.bar-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.bar-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.bar-track {
+  height: 14px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.bar-fill {
+  height: 100%;
+  background: var(--muted);
+  border-radius: 999px;
+  transition: width 0.6s ease;
+}
+
+.bar-row.is-top .bar-fill {
+  background: var(--accent);
+}
+
+.bar-row.is-top .bar-head b {
+  color: var(--accent);
+}
+
+.bet-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+}
+
+.bet-grid .btn {
+  min-height: 64px;
+  font-size: 1.5rem;
+  font-weight: 800;
+  padding: 0;
+}
+
+.big-count {
+  font-size: 2rem;
+  font-weight: 800;
+  margin: 4px 0;
+}
+
+.error-text {
+  color: var(--danger);
+  font-weight: 600;
+  margin: 0;
+}
+
+.chain-recent {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+.chain-word {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.chain-word.is-last {
+  color: var(--text);
+  border-color: var(--accent);
+  font-weight: 700;
+  font-size: 1.1rem;
+}
+
+.chain-text {
+  margin: 4px 0 0;
+  line-height: 1.6;
+}
+
+.timer-track {
+  height: 10px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.timer-fill {
+  height: 100%;
+  background: var(--accent-2);
+  transition: width 0.1s linear;
+}
+
+.timer-fill.is-hot {
+  background: var(--danger);
+}
+
+.rapido-target {
+  font-size: 3.4rem;
+  margin: 0;
+  line-height: 1.1;
+}
+
+.rapido-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  min-height: 300px;
+  padding: 10px;
+  border-radius: 18px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.rapido-grid:not(.is-on) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.rapido-wait {
+  color: var(--muted);
+  font-size: 1.3rem;
+}
+
+.rapido-cell {
+  font-size: 2.6rem;
+  aspect-ratio: 1;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.rapido-cell:disabled {
+  opacity: 0.6;
+}
+
+/* ───────── Un solo móvil: juegos nuevos ───────── */
+
+.local-games {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.local-game-btn {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  min-height: 64px;
+  justify-content: flex-start;
+}
+
+.local-game-text {
+  display: flex;
+  flex-direction: column;
+}
+
+.teams-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.team-col {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.team-score {
+  color: var(--accent);
+}
+
+.word-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 18px 14px;
+  text-align: center;
+}
+
+.word-big {
+  font-size: 2.2rem;
+  line-height: 1.15;
+  color: var(--accent);
+}
+
+.forbid-list {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 1.1rem;
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.turn-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.btn-ok {
+  background: var(--ok);
+  color: #06210f;
+}
+
+.is-hot-text {
+  color: var(--danger);
+}
+
+.frente-page {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.frente-count {
+  font-size: 8rem;
+  font-weight: 900;
+  color: var(--accent);
+}
+
+.frente-play {
+  position: fixed;
+  inset: 0;
+  background: var(--surface);
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: background 0.2s;
+}
+
+.frente-play.flash-ok {
+  background: #1f7a45;
+}
+
+.frente-play.flash-pass {
+  background: #8a2f30;
+}
+
+.frente-half {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 50%;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.frente-pass {
+  left: 0;
+}
+
+.frente-ok {
+  right: 0;
+}
+
+.frente-center {
+  position: relative;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 20px;
+  text-align: center;
+}
+
+.frente-cat {
+  color: var(--muted);
+  font-size: 1.1rem;
+}
+
+.frente-word {
+  font-size: clamp(2.4rem, 11vw, 5rem);
+  line-height: 1.05;
+}
+
+.frente-time {
+  font-size: 2rem;
+  color: var(--accent);
+}
+
+.frente-hint {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.tel-step {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tel-step .drawing,
+.page > .drawing {
+  width: 100%;
+  border-radius: 12px;
+}

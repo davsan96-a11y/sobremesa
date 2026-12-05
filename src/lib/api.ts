@@ -87,6 +87,10 @@ export const api = {
     rpc('sbm_submit', { ...who(s), p_round: round, p_stage: stage, p_kind: kind, p_value: value }),
   kick: (s: Session, target: string) => rpc('sbm_kick_player', { ...who(s), p_target: target }),
   resetPoints: (s: Session) => rpc('sbm_reset_points', who(s)),
+  /** Anfitrión: borra la sala para todos */
+  closeRoom: (s: Session) => rpc('sbm_close_room', who(s)),
+  /** Jugador: se va de la sala */
+  leaveRoom: (s: Session) => rpc('sbm_leave_room', who(s)),
 };
 
 export async function fetchSignalVersion(code: string): Promise<number | null> {

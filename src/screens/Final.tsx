@@ -4,7 +4,7 @@ import { GameFooter } from '../components/GameFooter';
 import { gameDef } from '../games';
 import type { PhaseProps } from './Game';
 
-export function Final({ state, session, run }: PhaseProps) {
+export function Final({ state, session, run, leave }: PhaseProps) {
   const def = gameDef(state.settings.game);
   const scores = state.scores;
   const podium = scores.slice(0, 3);
@@ -61,11 +61,11 @@ export function Final({ state, session, run }: PhaseProps) {
           ))}
         </div>
       )}
-      <GameFooter state={state} session={session} run={run} />
+      <GameFooter state={state} session={session} run={run} leave={leave} />
       {state.is_host ? (
         <HostBar pin={state.host_pin}>
           <HostButton onClick={() => run(() => api.hostUpdate(session, state.round, state.stage, { phase: 'lobby' }))}>
-            Otro juego
+            🏠 Volver a la sala · otro juego
           </HostButton>
         </HostBar>
       ) : (

@@ -16,10 +16,12 @@ export interface PhaseProps {
   session: Session;
   run: (fn: () => Promise<unknown>) => Promise<boolean>;
   refresh: () => Promise<void>;
+  /** Salir de la sala (disuelta, abandonada…): borra la sesión de este móvil y vuelve al inicio */
+  leave: (msg: string) => void;
 }
 
 export function Game({ session, onSessionLost }: { session: Session; onSessionLost: (msg: string) => void }) {
-  const { toast } = useUi();
+  const { toast, confirm } = useUi();
   const { state, offline, act, refresh } = useGameState(session, onSessionLost);
   useWakeLock(true);
 
@@ -103,6 +105,17 @@ export function Game({ session, onSessionLost }: { session: Session; onSessionLo
     return () => window.clearInterval(t);
   }, [state?.is_host, state?.version, session, refresh]);
 
+  const toLobby = async () => {
+    if (
+      await confirm({
+        title: '¿Volver a la sala de espera?',
+        body: 'Se deja este juego a medias (los puntos ya ganados se quedan). Podréis elegir otro juego.',
+        ok: 'Volver a la sala',
+      })
+    )
+      host({ phase: 'lobby' });
+  };
+
   if (!state) {
     return (
       <div className="page center-page">
@@ -113,7 +126,7 @@ export function Game({ session, onSessionLost }: { session: Session; onSessionLo
     );
   }
 
-  const props: PhaseProps = { state, session, run, refresh };
+  const props: PhaseProps = { state, session, run, refresh, leave: onSessionLost };
   let screen;
   if (state.phase === 'lobby') screen = <Lobby {...props} />;
   else if (state.phase === 'final') screen = <Final {...props} />;
@@ -130,11 +143,18 @@ export function Game({ session, onSessionLost }: { session: Session; onSessionLo
           : state.round >= state.settings.rounds;
     screen = (
       <div className={`page ${showNext ? 'has-hostbar' : ''}`} data-stage={state.stage}>
-        <p className="game-tag">
-          {def.icon} {def.name}
-        </p>
+        <div className="game-top">
+          <p className="game-tag">
+            {def.icon} {def.name}
+          </p>
+          {state.is_host && (
+            <button className="top-btn" data-testid="top-to-lobby" onClick={toLobby}>
+              🏠 Sala
+            </button>
+          )}
+        </div>
         <View key={`${state.round}`} state={state} session={session} submit={submit} host={host} now={serverNow} />
-        <GameFooter state={state} session={session} run={run} host={host} />
+        <GameFooter state={state} session={session} run={run} host={host} leave={onSessionLost} />
         {showNext && (
           <HostBar pin={state.host_pin}>
             <HostButton key={state.stage} onClick={() => host(def.next(state))}>

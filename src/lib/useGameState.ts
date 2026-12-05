@@ -41,7 +41,7 @@ export function useGameState(session: Session, onSessionLost: (msg: string) => v
       } while (again.current);
     } catch (e) {
       if (e instanceof ApiError && (e.kind === 'auth' || e.kind === 'no_room')) {
-        lostRef.current(e.kind === 'auth' ? 'Ya no estás en esta sala' : 'Esa sala ya no existe');
+        lostRef.current(e.kind === 'auth' ? 'Ya no estás en esta sala' : 'La sala se ha cerrado');
       } else {
         setOffline(true);
       }
@@ -75,8 +75,10 @@ export function useGameState(session: Session, onSessionLost: (msg: string) => v
     const ch = supabase
       .channel(`sbm:${code}`)
       .on('broadcast', { event: 'bump' }, (msg) => {
-        const v = Number((msg.payload as { v?: number } | undefined)?.v ?? -1);
-        if (v === -1 || v > versionRef.current) schedule();
+        const payload = msg.payload as { v?: number; closed?: boolean } | undefined;
+        const v = Number(payload?.v ?? -1);
+        // closed: la sala se ha borrado; el refetch da "no existe" y se vuelve al inicio
+        if (payload?.closed || v === -1 || v > versionRef.current) schedule();
       })
       .subscribe((status) => {
         if (status === 'SUBSCRIBED') refresh();

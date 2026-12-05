@@ -8,7 +8,15 @@ import { dibujo } from './dibujo';
 import { mentira } from './mentira';
 import { quien } from './quien';
 import { impostor } from './impostor';
+import { mayoria } from './mayoria';
+import { trampa } from './trampa';
+import { probable } from './probable';
+import { subasta } from './subasta';
+import { cadena } from './cadena';
+import { rapido } from './rapido';
 
-export const GAMES: GameDef[] = [impostor, sintonia, quien, mentira, dibujo, pareja, orden, bomba];
+export const GAMES: GameDef[] = [
+  impostor, trampa, probable, mayoria, sintonia, quien, mentira, subasta, dibujo, rapido, cadena, pareja, orden, bomba,
+];
 
 export const gameDef = (id: GameId): GameDef => GAMES.find((g) => g.id === id) ?? GAMES[0];

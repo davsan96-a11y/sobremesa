@@ -99,6 +99,7 @@ export function Lobby(props: PhaseProps) {
               </>
             )}
             {state.settings.game === 'dibujo' && <span className="chip">✏️ {state.settings.draw_s} s por dibujo</span>}
+            {state.settings.game === 'cadena' && <span className="chip">⏱️ {state.settings.chain_s} s por turno</span>}
             {state.settings.game === 'impostor' && (() => {
               const m = IMP_MODES.find((x) => x.id === impModeOf(state.settings.imp_mode))!;
               return <span className="chip" data-testid="imp-mode-chip">{m.icon} {m.name}</span>;
@@ -109,7 +110,7 @@ export function Lobby(props: PhaseProps) {
       )}
 
       {!host && <p className="center muted waiting-dots">Esperando a que el anfitrión empiece</p>}
-      <GameFooter state={state} session={session} run={run} />
+      <GameFooter state={state} session={session} run={run} leave={props.leave} />
 
       {host && (
         <HostBar pin={state.host_pin}>
@@ -220,6 +221,20 @@ function SettingsEditor({ state, session, run, refresh }: PhaseProps) {
               </button>
               <b data-testid="draw-s">{s.draw_s} s</b>
               <button aria-label="Más segundos" disabled={s.draw_s >= 120} onClick={() => update({ draw_s: s.draw_s + 5 })}>
+                +
+              </button>
+            </div>
+          </div>
+        )}
+        {s.game === 'cadena' && (
+          <div className="row-between">
+            <span className="text">Segundos por turno</span>
+            <div className="stepper">
+              <button aria-label="Menos segundos por turno" disabled={s.chain_s <= 3} onClick={() => update({ chain_s: s.chain_s - 1 })}>
+                −
+              </button>
+              <b data-testid="chain-s">{s.chain_s} s</b>
+              <button aria-label="Más segundos por turno" disabled={s.chain_s >= 30} onClick={() => update({ chain_s: s.chain_s + 1 })}>
                 +
               </button>
             </div>

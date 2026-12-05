@@ -1,70 +1,104 @@
-import { useState } from 'react';
+import { api, ApiError } from '../lib/api';
 import type { GameState, Ops, Session } from '../lib/types';
 import { ExitLink, useUi } from './ui';
 
-/** Pie de las pantallas: "Salir al menú" y, para el anfitrión, terminar o volver a la sala */
+/**
+ * Pie de todas las pantallas de la sala:
+ *  - Anfitrión jugando: volver a la sala de espera y terminar ya.
+ *  - Anfitrión siempre: disolver la sala (se borra para todos).
+ *  - Jugadores: salir de la sala (se borra su jugador) o solo volver al menú.
+ */
 export function GameFooter({
   state,
+  session,
   host,
+  leave,
 }: {
   state: GameState;
   session: Session;
-  run: (fn: () => Promise<unknown>) => Promise<boolean>;
+  run?: (fn: () => Promise<unknown>) => Promise<boolean>;
   host?: (ops: Ops) => Promise<boolean>;
+  leave: (msg: string) => void;
 }) {
-  const { confirm } = useUi();
-  const [open, setOpen] = useState(false);
-
-  const ask = async (title: string, body: string, ok: string, ops: Ops) => {
-    setOpen(false);
-    if (host && (await confirm({ title, body, ok, danger: true }))) host(ops);
+  const { confirm, toast } = useUi();
+  /** Sin pasar por run(): tras borrar, el refresco daría «no existe» y saldría un segundo aviso */
+  const direct = async (fn: () => Promise<unknown>, msg: string) => {
+    try {
+      await fn();
+      leave(msg);
+    } catch (e) {
+      if (e instanceof ApiError && (e.kind === 'auth' || e.kind === 'no_room')) leave(msg);
+      else toast(e instanceof ApiError ? e.message : 'Algo ha fallado, inténtalo otra vez');
+    }
   };
 
+  const toLobby = async () => {
+    if (
+      await confirm({
+        title: '¿Volver a la sala de espera?',
+        body: 'Se deja este juego a medias (los puntos ya ganados se quedan). Podréis elegir otro juego.',
+        ok: 'Volver a la sala',
+      })
+    )
+      host?.({ phase: 'lobby' });
+  };
+  const finish = async () => {
+    if (await confirm({ title: '¿Terminar ya?', body: 'Se verá la clasificación con los puntos de ahora.', ok: 'Terminar' }))
+      host?.({ phase: 'final', stage: 'end', timer: null });
+  };
+  const dissolve = async () => {
+    if (
+      await confirm({
+        title: '¿Disolver la sala?',
+        body: 'Se borra la sala y todos sus puntos, y todos los móviles vuelven al inicio. No se puede deshacer.',
+        ok: 'Disolver sala',
+        danger: true,
+      })
+    ) {
+      await direct(() => api.closeRoom(session), 'Sala disuelta');
+    }
+  };
+  const quit = async () => {
+    if (
+      await confirm({
+        title: '¿Salir de la sala?',
+        body: 'Dejarás de estar en la partida y se borrarán tus puntos. Podrás volver a entrar con el código.',
+        ok: 'Salir de la sala',
+        danger: true,
+      })
+    ) {
+      await direct(() => api.leaveRoom(session), 'Has salido de la sala');
+    }
+  };
+
+  const mins = state.expires_at ? Math.max(0, Math.round((state.expires_at - state.server_now) / 60000)) : null;
+
   return (
-    <div className="footer-links">
+    <div className="footer-links" data-testid="room-footer">
       {state.is_host && state.phase === 'play' && host && (
-        <button className="link" onClick={() => setOpen(true)}>
-          ⚙️ Opciones del anfitrión
+        <div className="footer-row">
+          <button className="btn btn-outline btn-small" onClick={toLobby} data-testid="to-lobby">
+            🏠 Volver a la sala
+          </button>
+          <button className="btn btn-outline btn-small" onClick={finish}>
+            🏁 Terminar ya
+          </button>
+        </div>
+      )}
+      {state.is_host ? (
+        <button className="btn btn-danger-soft btn-small" onClick={dissolve} data-testid="dissolve">
+          🗑️ Disolver sala
+        </button>
+      ) : (
+        <button className="btn btn-danger-soft btn-small" onClick={quit} data-testid="leave-room">
+          🚪 Salir de la sala
         </button>
       )}
       <ExitLink />
-      {open && (
-        <div className="modal-back" onClick={() => setOpen(false)}>
-          <div className="modal" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
-            <h3 className="modal-title">Opciones del anfitrión</h3>
-            <p className="modal-body">
-              PIN de anfitrión: <b>{state.host_pin}</b>
-            </p>
-            <button
-              className="btn btn-primary"
-              onClick={() =>
-                ask('¿Terminar ya?', 'Se verá la clasificación con los puntos conseguidos hasta ahora.', 'Terminar', {
-                  phase: 'final',
-                  stage: 'end',
-                  timer: null,
-                })
-              }
-            >
-              Terminar y ver resultados
-            </button>
-            <button
-              className="btn btn-danger"
-              onClick={() =>
-                ask(
-                  '¿Volver a la sala de espera?',
-                  'Se deja este juego a medias (los puntos ya ganados se quedan). Podéis elegir otro juego.',
-                  'Volver a la sala',
-                  { phase: 'lobby' },
-                )
-              }
-            >
-              Volver a la sala de espera
-            </button>
-            <button className="btn btn-ghost" onClick={() => setOpen(false)}>
-              Cancelar
-            </button>
-          </div>
-        </div>
+      {state.phase === 'lobby' && mins !== null && (
+        <p className="muted small center" data-testid="expires">
+          La sala se borra sola tras 30 minutos sin actividad.
+        </p>
       )}
     </div>
   );

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { clearSession, loadSession, saveSession } from './lib/session';
 import { navigate, useRoute } from './lib/router';
 import type { Session } from './lib/types';
@@ -24,8 +24,13 @@ export function App() {
     setSession(s);
   }, []);
 
+  const sessionRef = useRef(session);
+  sessionRef.current = session;
   const onSessionLost = useCallback(
     (msg: string) => {
+      // Solo la primera vez (si no, una petición que aún estaba en marcha repetiría el aviso)
+      if (!sessionRef.current) return;
+      sessionRef.current = null;
       clearSession();
       setSession(null);
       toast(msg);

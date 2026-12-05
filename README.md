@@ -1,7 +1,7 @@
 # La Sobremesa
 
 Juegos de fiesta para jugar en grupo desde el móvil (sin instalar nada). Una sala, un código/QR y
-7 juegos; los puntos de toda la noche se van sumando.
+14 juegos online, más 7 para jugar con un solo móvil; los puntos de toda la noche se van sumando.
 
 **URL pública:** https://davsan96-a11y.github.io/sobremesa/
 
@@ -16,17 +16,29 @@ Juegos de fiesta para jugar en grupo desde el móvil (sin instalar nada). Una sa
 | 🧦 **Busca tu pareja** | Cada uno recibe una palabra secreta (Sal → Pimienta) y busca a su pareja dando pistas. |
 | 📏 **Reto del orden** | Cada uno escribe un número (pie, cumpleaños…) y os ponéis en fila sin hablar. |
 | 💣 **La bomba** | Palabra encadenada pasando un cojín; todos los móviles hacen tic-tac y explota al azar. |
+| 🕵️ **El impostor** | Todos tienen la palabra menos el impostor. 6 tipos de partida (clásico, con pista, infiltrado, curiosidad falsa…). |
+| 🪤 **Respuesta trampa** | Pregunta rara: cada uno inventa una respuesta creíble y se vota cuál es la de verdad. |
+| 🤭 **¿Quién es más probable…?** | Todos votan en secreto a alguien de la mesa; +1 a los que votan como la mayoría. |
+| 🗳️ **Mayoría manda** | Pregunta con opciones: puntúan los que votan lo mismo que la mayoría. |
+| 🔨 **Subasta de preguntas** | Se ve el tema, se apuesta de 1 a 5 y luego sale la pregunta: aciertas, ganas; fallas, pierdes. |
+| ⛓️ **Palabra encadenada** | Por turnos, cada uno en su móvil y con pocos segundos (ajustable). |
+| ⚡ **El más rápido** | Sale una cuadrícula a la vez en todos los móviles: toca antes que nadie el dibujo pedido. |
+
+**Con un solo móvil** (sin sala ni internet): el impostor, la bomba, Tabú, Mímica, El sombrero (3 rondas),
+Móvil en la frente y Cadena de dibujos.
 
 ## Cómo se juega
 
 1. El anfitrión abre la URL → **Crear sala**. Sale el código, el QR y el PIN de anfitrión.
 2. Los demás escanean el QR, ponen su nombre y eligen icono.
 3. El anfitrión elige el juego y las rondas (o las vidas en La bomba) y pulsa **Empezar**.
-4. Al acabar, **Otro juego** vuelve a la sala con los mismos jugadores; el **ranking de la noche** suma todo.
+4. Al acabar, **Volver a la sala · otro juego** vuelve a la sala con los mismos jugadores; el **ranking de la noche** suma todo.
 
 - Si alguien recarga o cierra la web, al volver entra en su partida. Quien llega tarde juega desde la
   ronda siguiente.
-- **⚙️ Opciones del anfitrión**: terminar ya o volver a la sala de espera.
+- El anfitrión tiene siempre a mano **🏠 Sala** (arriba) y, abajo, **Volver a la sala**, **Terminar ya** y
+  **🗑️ Disolver sala** (la borra para todos). Los demás pueden **🚪 Salir de la sala**.
+- **Una sala sin actividad durante 30 minutos se borra sola** (tarea `pg_cron` cada 5 min).
 - Recuperar el anfitrión o a un jugador con el PIN, igual que en ¡Clavado!.
 
 ## Cómo está hecho
@@ -46,7 +58,7 @@ Juegos de fiesta para jugar en grupo desde el móvil (sin instalar nada). Una sa
 ```bash
 npm install
 npm run dev              # http://localhost:5174
-npx playwright test      # partidas completas de los 7 juegos, Chromium y WebKit
+npx playwright test      # play.spec (juegos de antes) + nuevos.spec (juegos nuevos y sala), Chromium y WebKit
 ```
 
 ## Borrar los datos

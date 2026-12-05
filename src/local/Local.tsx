@@ -7,13 +7,25 @@ import { BOMBA_WORDS } from '../games/banks';
 import { tickGap } from '../games/bomba';
 import { IMPOSTOR_WORDS, IMP_MODES, cardText, dealImpostor, impostorsFor, showsCat, type ImpCard, type ImpMode } from '../games/impostorWords';
 import { shuffle } from '../games/framework';
+import { LocalFrente, LocalMimica, LocalSombrero, LocalTabu, LocalTelefono } from './LocalParty';
 
 /**
  * Un solo móvil: se apuntan los jugadores en este móvil y se lo van pasando. No hay sala ni servidor:
  * todo se guarda solo en este móvil.
  */
 type LP = { id: string; name: string; emoji: string };
-type LocalGame = 'impostor' | 'bomba';
+type LocalGame = 'impostor' | 'bomba' | 'tabu' | 'frente' | 'sombrero' | 'telefono' | 'mimica';
+
+/** Juegos de un móvil: mínimo de jugadores */
+const LOCAL_GAMES: { id: LocalGame; icon: string; name: string; desc: string; min: number }[] = [
+  { id: 'impostor', icon: '🕵️', name: 'El impostor', desc: 'Uno no sabe la palabra', min: 3 },
+  { id: 'frente', icon: '🤳', name: 'Móvil en la frente', desc: 'Adivina lo que llevas en la frente', min: 2 },
+  { id: 'tabu', icon: '🚫', name: 'Tabú', desc: 'Describe sin las palabras prohibidas', min: 4 },
+  { id: 'mimica', icon: '🎭', name: 'Mímica', desc: 'Por equipos y contra reloj', min: 4 },
+  { id: 'sombrero', icon: '🎩', name: 'El sombrero', desc: 'Describir, una palabra y mímica', min: 4 },
+  { id: 'telefono', icon: '✏️', name: 'Cadena de dibujos', desc: 'Del texto al dibujo y vuelta', min: 3 },
+  { id: 'bomba', icon: '💣', name: 'La bomba', desc: 'Palabra encadenada con explosión', min: 2 },
+];
 
 const KEY = 'sbm-local-v1';
 const EMOJIS = [...EMOJIS_NEUTRAL, ...EMOJIS_XMAS];
@@ -52,6 +64,12 @@ export function Local() {
   if (game === 'impostor')
     return <LocalImpostor players={players} scores={scores} addPoints={addPoints} onExit={() => setGame(null)} />;
   if (game === 'bomba') return <LocalBomba players={players} onExit={() => setGame(null)} />;
+  const party = { players, addPoints, onExit: () => setGame(null) };
+  if (game === 'tabu') return <LocalTabu {...party} />;
+  if (game === 'mimica') return <LocalMimica {...party} />;
+  if (game === 'sombrero') return <LocalSombrero {...party} />;
+  if (game === 'frente') return <LocalFrente {...party} />;
+  if (game === 'telefono') return <LocalTelefono {...party} />;
   return (
     <Setup
       players={players}
@@ -138,15 +156,23 @@ function Setup({
         )}
       </div>
       <div className="stack">
-        <button
-          className="btn btn-primary"
-          onClick={() => (players.length < 3 ? toast('El impostor necesita al menos 3 jugadores') : onPlay('impostor'))}
-        >
-          🕵️ El impostor
-        </button>
-        <button className="btn btn-primary" onClick={() => (players.length < 2 ? toast('Añade al menos 2 jugadores') : onPlay('bomba'))}>
-          💣 La bomba
-        </button>
+        <div className="local-games" data-testid="local-games">
+          {LOCAL_GAMES.map((g) => (
+            <button
+              key={g.id}
+              className="btn btn-soft local-game-btn"
+              onClick={() => (players.length < g.min ? toast(`${g.name} necesita al menos ${g.min} jugadores`) : onPlay(g.id))}
+            >
+              <span className="mode-icon">{g.icon}</span>
+              <span className="local-game-text">
+                <b>{g.name}</b>
+                <span className="small muted">
+                  {g.desc} · {g.min}+
+                </span>
+              </span>
+            </button>
+          ))}
+        </div>
         <button className="link muted-link" onClick={() => navigate('')}>
           ‹ Volver al inicio
         </button>

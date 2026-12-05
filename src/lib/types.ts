@@ -1,5 +1,7 @@
 export type Phase = 'lobby' | 'play' | 'final';
-export type GameId = 'sintonia' | 'bomba' | 'pareja' | 'orden' | 'dibujo' | 'mentira' | 'quien' | 'impostor';
+export type GameId =
+  | 'sintonia' | 'bomba' | 'pareja' | 'orden' | 'dibujo' | 'mentira' | 'quien' | 'impostor'
+  | 'mayoria' | 'trampa' | 'probable' | 'subasta' | 'cadena' | 'rapido';
 
 export interface Settings {
   game: GameId;
@@ -11,6 +13,8 @@ export interface Settings {
   bomb_max: number;
   /** Dibujo: segundos para dibujar en cada ronda */
   draw_s: number;
+  /** Palabra encadenada: segundos por turno */
+  chain_s: number;
   /** El impostor: tipo de partida */
   imp_mode: 'clasico' | 'categoria' | 'pista' | 'pista_cat' | 'infiltrado' | 'bulo';
   sound: boolean;
@@ -48,6 +52,8 @@ export interface GameState {
   version: number;
   code: string;
   server_now: number;
+  /** La sala se borra en este instante si nadie hace nada (30 min sin actividad) */
+  expires_at?: number;
   is_host: boolean;
   me_id: string;
   settings: Settings;

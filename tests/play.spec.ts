@@ -213,7 +213,7 @@ test('reto del orden + ranking de la noche con dos juegos', async ({ browser }) 
   await finish(host, all);
 
   // Otro juego en la misma sala: los puntos de la noche se acumulan
-  await host.page.getByRole('button', { name: 'Otro juego' }).click();
+  await host.page.getByRole('button', { name: /Volver a la sala · otro juego/ }).click();
   await waitPhase(all, 'lobby');
   await host.page.getByRole('radio', { name: /Mentira o verdad/ }).click();
   await startGame(host);
@@ -310,7 +310,7 @@ test('un solo móvil: impostor pasando el móvil y bomba', async ({ browser }) =
     await page.getByRole('button', { name: 'Añadir' }).click();
   }
   await expect(page.getByTestId('local-players').locator('li')).toHaveCount(4);
-  await page.getByRole('button', { name: '🕵️ El impostor' }).click();
+  await page.getByTestId('local-games').getByRole('button', { name: /El impostor/ }).click();
   await page.getByRole('button', { name: 'Repartir tarjetas' }).click();
   const roles: string[] = [];
   for (const n of ['Ana', 'Berto', 'Carla', 'Dani']) {
@@ -333,7 +333,7 @@ test('un solo móvil: impostor pasando el móvil y bomba', async ({ browser }) =
   await page.reload();
   await expect(page.getByTestId('local-players')).toContainText('pts');
   // La bomba con un solo móvil
-  await page.getByRole('button', { name: '💣 La bomba' }).click();
+  await page.getByTestId('local-games').getByRole('button', { name: /La bomba/ }).click();
   await page.getByRole('button', { name: 'Vidas de cada uno: menos' }).click();
   await page.getByRole('button', { name: 'Vidas de cada uno: menos' }).click();
   await page.getByRole('button', { name: 'Explota como pronto a: menos' }).click();
@@ -360,7 +360,7 @@ test('un solo móvil: modos del impostor (pista, infiltrado, curiosidad falsa)',
     await page.getByLabel('Nombre del jugador').fill(n);
     await page.getByRole('button', { name: 'Añadir' }).click();
   }
-  await page.getByRole('button', { name: '🕵️ El impostor' }).click();
+  await page.getByTestId('local-games').getByRole('button', { name: /El impostor/ }).click();
   const deal = async () => {
     const roles: { title: string; sub: string }[] = [];
     for (let i = 0; i < 4; i++) {
@@ -380,7 +380,7 @@ test('un solo móvil: modos del impostor (pista, infiltrado, curiosidad falsa)',
   await page.getByTestId('local-vote').getByRole('button').first().click();
   // Infiltrado: nadie ve «impostor»; 3 iguales y 1 distinta
   await page.getByRole('button', { name: '‹ Cambiar de juego' }).click();
-  await page.getByRole('button', { name: '🕵️ El impostor' }).click();
+  await page.getByTestId('local-games').getByRole('button', { name: /El impostor/ }).click();
   await page.getByTestId('local-modes').getByRole('button', { name: /Infiltrado/ }).click();
   await page.getByRole('button', { name: 'Repartir tarjetas' }).click();
   r = await deal();
@@ -391,7 +391,7 @@ test('un solo móvil: modos del impostor (pista, infiltrado, curiosidad falsa)',
   await expect(page.getByTestId('local-reveal')).toContainText('el impostor tenía');
   // Curiosidad falsa
   await page.getByRole('button', { name: '‹ Cambiar de juego' }).click();
-  await page.getByRole('button', { name: '🕵️ El impostor' }).click();
+  await page.getByTestId('local-games').getByRole('button', { name: /El impostor/ }).click();
   await page.getByTestId('local-modes').getByRole('button', { name: /curiosidad falsa/ }).click();
   await page.getByRole('button', { name: 'Repartir tarjetas' }).click();
   r = await deal();
