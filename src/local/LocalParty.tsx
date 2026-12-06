@@ -19,11 +19,63 @@ type Props = { players: LP[]; addPoints: (p: Record<string, number>) => void; on
 const TEAM_LOOK = [
   { name: 'Equipo Rojo', icon: '🔴' },
   { name: 'Equipo Azul', icon: '🔵' },
+  { name: 'Equipo Verde', icon: '🟢' },
+  { name: 'Equipo Amarillo', icon: '🟡' },
+  { name: 'Equipo Morado', icon: '🟣' },
+  { name: 'Equipo Naranja', icon: '🟠' },
 ];
 
-function makeTeams(players: LP[]): Team[] {
+/** Reparte al azar en n equipos (por defecto 2) */
+function makeTeams(players: LP[], n = 2): Team[] {
   const s = shuffle(players.map((p) => p.id));
-  return TEAM_LOOK.map((t, i) => ({ ...t, ids: s.filter((_, k) => k % 2 === i) }));
+  return TEAM_LOOK.slice(0, n).map((t, i) => ({ ...t, ids: s.filter((_, k) => k % n === i) }));
+}
+
+/**
+ * Equipos a mano: cuántos equipos (o parejas) y quién va en cada uno. Tocar a alguien lo pasa al
+ * equipo siguiente. Cada equipo necesita al menos minSize jugadores.
+ */
+function TeamEditor({ players, teams, setTeams, minSize }: { players: LP[]; teams: Team[]; setTeams: (t: Team[]) => void; minSize: number }) {
+  const P = (id: string) => players.find((p) => p.id === id);
+  const maxTeams = Math.max(2, Math.min(TEAM_LOOK.length, Math.floor(players.length / minSize)));
+  const n = teams.length;
+  const pairs = teams.every((t) => t.ids.length === 2);
+  const move = (id: string, from: number) =>
+    setTeams(
+      teams.map((t, i) =>
+        i === from ? { ...t, ids: t.ids.filter((x) => x !== id) } : i === (from + 1) % n ? { ...t, ids: [...t.ids, id] } : t,
+      ),
+    );
+  return (
+    <div className="card stack" data-testid="teams">
+      <Stepper
+        label={pairs ? 'Parejas' : 'Equipos'}
+        text={String(n)}
+        testid="team-count"
+        onMinus={() => n > 2 && setTeams(makeTeams(players, n - 1))}
+        onPlus={() => n < maxTeams && setTeams(makeTeams(players, n + 1))}
+      />
+      <p className="muted small">Toca a alguien para pasarlo al equipo siguiente.</p>
+      <div className="teams-grid">
+        {teams.map((t, i) => (
+          <div key={t.name} className="team-col" data-testid={`team-${i}`}>
+            <b>
+              {t.icon} {t.name}
+            </b>
+            {t.ids.map((id) => (
+              <button key={id} className="team-member" aria-label={`Cambiar de equipo a ${P(id)?.name}`} onClick={() => move(id, i)}>
+                {P(id)?.emoji} {P(id)?.name} <span className="muted">›</span>
+              </button>
+            ))}
+            {t.ids.length < minSize && <span className="small is-hot-text">Falta{minSize - t.ids.length > 1 ? 'n' : ''} {minSize - t.ids.length}</span>}
+          </div>
+        ))}
+      </div>
+      <button className="link" onClick={() => setTeams(makeTeams(players, n))}>
+        🔀 Repartir al azar
+      </button>
+    </div>
+  );
 }
 
 export function Stepper({
@@ -125,7 +177,8 @@ type PlayMode = 'teams' | 'solo' | 'coop';
 /** Con 2 se juega juntos; con 3, cada uno por su cuenta; desde 4, por equipos */
 const defaultMode = (players: LP[]): PlayMode => (players.length >= 4 ? 'teams' : players.length === 3 ? 'solo' : 'coop');
 const coopTeam = (players: LP[]): Team => ({ name: 'Todos juntos', icon: '🤝', ids: players.map((p) => p.id) });
-const MODE_LABEL: Record<PlayMode, string> = { teams: '👥 Por equipos', solo: '🙋 Cada uno a lo suyo', coop: '🤝 Todos juntos' };
+const modeLabel = (m: PlayMode, n: number) =>
+  m === 'teams' ? '👥 Por equipos' : m === 'coop' ? '🤝 Todos juntos' : n === 2 ? '⚔️ Uno contra uno' : '🏃 Todos contra todos';
 
 /** Récords del modo «todos juntos», guardados en este móvil */
 const REC_KEY = 'sbm-coop-records';
@@ -514,9 +567,9 @@ const modeRule = (mode: PlayMode, n: number) =>
       : 'Todos juntos: por turnos, uno describe y los demás adivinan. Todos los aciertos suman para el grupo: intentad batir vuestro récord.'
     : n === 2
       ? 'Uno contra uno: uno describe y el otro adivina, y os vais turnando. Cada acierto es un punto para quien describe: gana quien mejor lo explique.'
-      : 'Cada uno a lo suyo: por turnos, uno describe y los demás adivinan. Cada acierto da +1 a quien describe y +1 a quien lo adivina.';
+      : 'Todos contra todos: por turnos, uno describe y los demás compiten por adivinarlo. El primero que lo adivina se lleva +1 (y quien describe, +1 por explicarlo bien).';
 
-/** Pantalla común de preparación: por equipos, cada uno a lo suyo o todos juntos */
+/** Pantalla común de preparación: por equipos, todos contra todos o todos juntos */
 function TeamSetup({
   title,
   howto,
@@ -527,6 +580,7 @@ function TeamSetup({
   setMode,
   modes,
   rule,
+  minTeam = 2,
   children,
   onStart,
   onExit,
@@ -542,11 +596,14 @@ function TeamSetup({
   modes?: PlayMode[];
   /** Texto de reglas propio para el modo elegido */
   rule?: string;
+  /** Jugadores mínimos por equipo */
+  minTeam?: number;
   children?: React.ReactNode;
   onStart: () => void;
   onExit: () => void;
 }) {
   const options = modes ?? ([...(canTeams(players) ? ['teams'] : []), 'solo', 'coop'] as PlayMode[]);
+  const ok = mode !== 'teams' || teams.every((t) => t.ids.length >= minTeam);
   return (
     <div className="page">
       <h1 className="title center">{title}</h1>
@@ -555,20 +612,21 @@ function TeamSetup({
         <div className="seg seg-wide" role="radiogroup" aria-label="Cómo jugar">
           {options.map((v) => (
             <button key={v} role="radio" aria-checked={mode === v} className={`seg-btn ${mode === v ? 'is-on' : ''}`} onClick={() => setMode(v)}>
-              {MODE_LABEL[v]}
+              {modeLabel(v, players.length)}
             </button>
           ))}
         </div>
       )}
       {mode === 'teams' ? (
-        <TeamsCard teams={teams} players={players} onShuffle={() => setTeams(makeTeams(players))} />
+        <TeamEditor players={players} teams={teams} setTeams={setTeams} minSize={minTeam} />
       ) : (
         <p className="card small" data-testid="mode-rule">
           {rule ?? modeRule(mode, players.length)}
         </p>
       )}
       <div className="card">{children}</div>
-      <button className="btn btn-primary btn-huge" onClick={onStart}>
+      {!ok && <p className="center small is-hot-text">Cada equipo necesita al menos {minTeam} jugadores.</p>}
+      <button className="btn btn-primary btn-huge" disabled={!ok} onClick={onStart}>
         Empezar
       </button>
       <button className="link muted-link" onClick={onExit}>
@@ -1446,6 +1504,7 @@ export function LocalPalabras({ players, addPoints, onExit }: Props) {
       mode={mode}
       setMode={setMode}
       modes={canWordTeams(players) ? ['teams', 'coop'] : ['coop']}
+      minTeam={3}
       rule={
         players.length >= 6
           ? 'Todos juntos: uno adivina y todos los demás dan pistas. Los aciertos suman para el grupo: intentad batir vuestro récord.'

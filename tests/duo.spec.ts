@@ -76,7 +76,7 @@ test('tabú con 2: juntos por defecto, con récord', async ({ browser }) => {
 test('tabú con 2: uno contra uno, puntos para quien describe', async ({ browser }) => {
   const page = await localPlayers(browser, ['Ana', 'Berto']);
   await pick(page, /Tabú/);
-  await page.getByRole('radio', { name: '🙋 Cada uno a lo suyo' }).click();
+  await page.getByRole('radio', { name: '⚔️ Uno contra uno' }).click();
   await expect(page.getByTestId('mode-rule')).toContainText('Uno contra uno');
   await expect(page.getByTestId('teams')).toHaveCount(0);
   await page.getByRole('button', { name: 'Turnos por jugador: menos' }).click();
@@ -111,8 +111,8 @@ test('tabú con 2: uno contra uno, puntos para quien describe', async ({ browser
 test('mímica con 3: puntúa quien describe y quien lo acierta', async ({ browser }) => {
   const page = await localPlayers(browser, ['Ana', 'Berto', 'Carla']);
   await pick(page, /Mímica/);
-  await expect(page.getByRole('radio', { name: '🙋 Cada uno a lo suyo' })).toHaveAttribute('aria-checked', 'true');
-  await expect(page.getByTestId('mode-rule')).toContainText('+1 a quien lo adivina');
+  await expect(page.getByRole('radio', { name: '🏃 Todos contra todos' })).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByTestId('mode-rule')).toContainText('El primero que lo adivina se lleva +1');
   for (let i = 0; i < 2; i++) await page.getByRole('button', { name: 'Turnos por jugador: menos' }).click();
   await page.getByRole('button', { name: 'Empezar' }).click();
   const actor = await describerName(page);
@@ -165,7 +165,7 @@ test('el sombrero con 2 (juntos y uno contra uno) y cambio de modo con 4', async
   // Uno contra uno
   await page.getByRole('button', { name: 'Volver a los juegos' }).click();
   await pick(page, /El sombrero/);
-  await page.getByRole('radio', { name: '🙋 Cada uno a lo suyo' }).click();
+  await page.getByRole('radio', { name: '⚔️ Uno contra uno' }).click();
   for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'Número de cartas: menos' }).click();
   await page.getByRole('button', { name: 'Empezar' }).click();
   const first = await describerName(page);
@@ -187,7 +187,7 @@ test('el sombrero con 2 (juntos y uno contra uno) y cambio de modo con 4', async
   await expect(page.getByRole('radio', { name: '👥 Por equipos' })).toHaveAttribute('aria-checked', 'true');
   await expect(page.getByTestId('teams')).toBeVisible();
   await expect(page.getByRole('radio', { name: '🤝 Todos juntos' })).toBeVisible();
-  await page.getByRole('radio', { name: '🙋 Cada uno a lo suyo' }).click();
+  await page.getByRole('radio', { name: '🏃 Todos contra todos' }).click();
   await expect(page.getByTestId('teams')).toHaveCount(0);
   await page.getByRole('button', { name: 'Empezar' }).click();
   await expect(page.locator('.round-label')).toContainText('Turno 1 de 12');
@@ -373,6 +373,42 @@ test('cada juego avisa si faltan jugadores', async ({ browser }) => {
   await expect(page.getByText('Palabra a palabra necesita al menos 3 jugadores')).toBeVisible();
 });
 
+test('tabú con 6: parejas elegidas a mano, pareja contra pareja contra pareja', async ({ browser }) => {
+  const page = await localPlayers(browser, ['Ana', 'Berto', 'Carla', 'Dani', 'Eva', 'Fran']);
+  await pick(page, /Tabú/);
+  await expect(page.getByRole('radio', { name: '👥 Por equipos' })).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByTestId('team-count')).toHaveText('2');
+  await page.getByRole('button', { name: 'Equipos: más' }).click();
+  await expect(page.getByTestId('team-count')).toHaveText('3');
+  // Ya no se puede pasar de 3 parejas con 6
+  await page.getByRole('button', { name: 'Parejas: más' }).click();
+  await expect(page.getByTestId('team-count')).toHaveText('3');
+  for (let i = 0; i < 3; i++) await expect(page.getByTestId(`team-${i}`).locator('.team-member')).toHaveCount(2);
+  // Mover a alguien deja una pareja coja: no se puede empezar
+  const moved = ((await page.getByTestId('team-0').locator('.team-member').first().textContent()) ?? '').replace('›', '').trim();
+  await page.getByTestId('team-0').locator('.team-member').first().click();
+  await expect(page.getByTestId('team-1')).toContainText(moved);
+  await expect(page.getByTestId('team-0').locator('.team-member')).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'Empezar' })).toBeDisabled();
+  // Un jugador del azul al verde y uno del verde al rojo: otra vez 2-2-2
+  await page.getByTestId('team-1').locator('.team-member').first().click();
+  await page.getByTestId('team-2').locator('.team-member').first().click();
+  for (let i = 0; i < 3; i++) await expect(page.getByTestId(`team-${i}`).locator('.team-member')).toHaveCount(2);
+  await expect(page.getByTestId('team-1')).toContainText(moved);
+  await page.screenshot({ path: 'screenshots/71-tabu-parejas.png', fullPage: true });
+  for (let i = 0; i < 2; i++) await page.getByRole('button', { name: 'Turnos por equipo: menos' }).click();
+  await page.getByRole('button', { name: 'Empezar' }).click();
+  await expect(page.locator('.round-label')).toContainText('Turno 1 de 3');
+  for (const [i, t] of ['Equipo Rojo', 'Equipo Azul', 'Equipo Verde'].entries()) {
+    await expect(page.getByTestId('turn-ready')).toContainText(t);
+    await page.getByRole('button', { name: '¡Empezar!' }).click();
+    if (i === 2) await page.getByRole('button', { name: '✅ ¡Acertado!' }).click();
+    await page.getByRole('button', { name: 'Acabar el turno ya' }).click();
+    await page.getByRole('button', { name: i < 2 ? 'Siguiente turno' : 'Ver quién gana' }).click();
+  }
+  await expect(page.getByTestId('team-final')).toContainText('¡Gana el 🟢 Equipo Verde!');
+});
+
 test('palabra a palabra con 3: juntos, va rotando quien adivina', async ({ browser }) => {
   const names = ['Mamá', 'Celia', 'David'];
   const page = await localPlayers(browser, names);
@@ -414,7 +450,12 @@ test('palabra a palabra con 6: por equipos de 3', async ({ browser }) => {
   const page = await localPlayers(browser, ['Ana', 'Berto', 'Carla', 'Dani', 'Eva', 'Fran']);
   await pick(page, /Palabra a palabra/);
   await expect(page.getByRole('radio', { name: '👥 Por equipos' })).toHaveAttribute('aria-checked', 'true');
-  await expect(page.getByTestId('teams').locator('.team-col').first().locator('span')).toHaveCount(3);
+  await expect(page.getByTestId('team-0').locator('.team-member')).toHaveCount(3);
+  // No se puede bajar de 3 por equipo
+  await page.getByTestId('team-0').locator('.team-member').first().click();
+  await expect(page.getByRole('button', { name: 'Empezar' })).toBeDisabled();
+  await page.getByTestId('team-1').locator('.team-member').first().click();
+  await expect(page.getByRole('button', { name: 'Empezar' })).toBeEnabled();
   await page.getByRole('button', { name: 'Empezar' }).click();
   await expect(page.locator('.round-label')).toContainText('Turno 1 de 4');
   await expect(page.getByTestId('turn-ready')).toContainText('Equipo Rojo');

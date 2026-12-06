@@ -28,9 +28,10 @@ Juegos de fiesta para jugar en grupo desde el móvil (sin instalar nada). Una sa
 - *Cara a cara (ideales para 2):* Duelo de reflejos y Tira de la cuerda (el móvil en la mesa, cada uno toca su
   mitad de la pantalla), ¿Cuánto me conoces?, Memoria (2-4) y Reloj de categorías (2 o más).
 - *En grupo (desde 2):* Móvil en la frente, Tabú, Mímica, El sombrero (3 rondas), la bomba y Cadena de dibujos.
-  Tabú, Mímica y El sombrero tienen 3 modos: **por equipos** (desde 4), **cada uno a lo suyo** (puntúa quien
-  describe y, con 3 o más, también quien lo acierta) y **todos juntos** (cooperativo: los aciertos son del grupo y
-  se guarda el récord en el móvil; es el modo por defecto con 2). Cadena de dibujos con 2: la frase la pone el
+  Tabú, Mímica y El sombrero tienen 3 modos: **por equipos** (desde 4; se elige cuántos equipos o parejas y quién
+  va en cada uno tocando su nombre), **todos contra todos** (el primero que lo adivina se lleva +1, y quien describe
+  también; con 2 es uno contra uno) y **todos juntos** (cooperativo: los aciertos son del grupo y se guarda el
+  récord en el móvil; es el modo por defecto con 2). Cadena de dibujos con 2: la frase la pone el
   móvil, uno dibuja y el otro adivina, y se cuenta cuántas cadenas llegan bien.
 - *Desde 3:* el impostor y **Palabra a palabra** (uno adivina sin mirar y los demás le dan pistas diciendo una
   palabra cada uno, por turnos, hasta formar una frase: «Cuando — viajas — te — alojas — en — un…» → ¡Hotel!).

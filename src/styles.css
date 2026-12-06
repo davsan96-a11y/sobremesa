@@ -2758,3 +2758,23 @@ p {
   bottom: 2px;
   font-size: 0.9rem;
 }
+
+/* Equipos a mano: cada jugador es un botón que lo pasa al equipo siguiente */
+.team-member {
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
+  background: var(--surface-2);
+  color: inherit;
+  border-radius: 10px;
+  padding: 6px 10px;
+  font: inherit;
+  font-size: 0.9rem;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.team-member:active {
+  transform: scale(0.97);
+}
+.team-col {
+  gap: 6px;
+}
