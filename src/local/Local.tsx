@@ -7,7 +7,7 @@ import { BOMBA_WORDS } from '../games/banks';
 import { tickGap } from '../games/bomba';
 import { IMPOSTOR_WORDS, IMP_MODES, cardText, dealImpostor, impostorsFor, showsCat, type ImpCard, type ImpMode } from '../games/impostorWords';
 import { shuffle } from '../games/framework';
-import { LocalFrente, LocalMimica, LocalSombrero, LocalTabu, LocalTelefono } from './LocalParty';
+import { LocalFrente, LocalMimica, LocalPalabras, LocalSombrero, LocalTabu, LocalTelefono } from './LocalParty';
 import { LocalCategorias, LocalConoces, LocalCuerda, LocalMemoria, LocalReflejos } from './LocalDuo';
 
 /**
@@ -27,7 +27,8 @@ type LocalGame =
   | 'cuerda'
   | 'categorias'
   | 'conoces'
-  | 'memoria';
+  | 'memoria'
+  | 'palabras';
 
 /** Juegos de un móvil: mínimo de jugadores y para cuántos son (duo: cara a cara, de 2 en 2) */
 const LOCAL_GAMES: { id: LocalGame; icon: string; name: string; desc: string; min: number; who: string; duo?: boolean }[] = [
@@ -42,7 +43,8 @@ const LOCAL_GAMES: { id: LocalGame; icon: string; name: string; desc: string; mi
   { id: 'sombrero', icon: '🎩', name: 'El sombrero', desc: 'Describir, una palabra y mímica', min: 2, who: '2+' },
   { id: 'bomba', icon: '💣', name: 'La bomba', desc: 'Palabra encadenada con explosión', min: 2, who: '2+' },
   { id: 'impostor', icon: '🕵️', name: 'El impostor', desc: 'Uno no sabe la palabra', min: 3, who: '3+' },
-  { id: 'telefono', icon: '✏️', name: 'Cadena de dibujos', desc: 'Del texto al dibujo y vuelta', min: 3, who: '3+' },
+  { id: 'palabras', icon: '🗣️', name: 'Palabra a palabra', desc: 'Una palabra cada uno hasta que lo adivine', min: 3, who: '3+' },
+  { id: 'telefono', icon: '✏️', name: 'Cadena de dibujos', desc: 'Del texto al dibujo y vuelta', min: 2, who: '2+' },
 ];
 
 const KEY = 'sbm-local-v1';
@@ -93,6 +95,7 @@ export function Local() {
   if (game === 'categorias') return <LocalCategorias {...party} />;
   if (game === 'conoces') return <LocalConoces {...party} />;
   if (game === 'memoria') return <LocalMemoria {...party} />;
+  if (game === 'palabras') return <LocalPalabras {...party} />;
   return (
     <Setup
       players={players}
@@ -182,7 +185,7 @@ function Setup({
         <div className="local-games" data-testid="local-games">
           {[
             { t: '⚔️ Cara a cara (ideales para 2)', duo: true },
-            { t: '🎉 En grupo (también desde 2)', duo: false },
+            { t: '🎉 En grupo (casi todos desde 2)', duo: false },
           ].map((grp) => (
             <div key={grp.t} className="local-games">
               <span className="label local-group">{grp.t}</span>

@@ -4,7 +4,7 @@ import { useUi } from '../components/ui';
 import { shuffle } from '../games/framework';
 import { Drawing } from '../games/dibujo';
 import { IMPOSTOR_WORDS } from '../games/impostorWords';
-import { FAMOSOS, FRASES_DIBUJO, MIMICA, TABU } from './localBanks';
+import { FAMOSOS, FRASES_DIBUJO, MIMICA, PALABRAS, TABU } from './localBanks';
 
 /**
  * Juegos de un solo móvil que se pasa de mano en mano: Tabú, Mímica y El sombrero (por equipos o cada uno
@@ -120,8 +120,47 @@ function TeamsCard({ teams, players, scores, onShuffle }: { teams: Team[]; playe
 /** Cada uno por su cuenta: un «equipo» por jugador */
 const soloTeams = (players: LP[]): Team[] => players.map((p) => ({ name: p.name, icon: p.emoji, ids: [p.id] }));
 
+/** Cómo se juega: por equipos, cada uno por su cuenta o todos juntos (cooperativo, contra el récord) */
+type PlayMode = 'teams' | 'solo' | 'coop';
+/** Con 2 se juega juntos; con 3, cada uno por su cuenta; desde 4, por equipos */
+const defaultMode = (players: LP[]): PlayMode => (players.length >= 4 ? 'teams' : players.length === 3 ? 'solo' : 'coop');
+const coopTeam = (players: LP[]): Team => ({ name: 'Todos juntos', icon: '🤝', ids: players.map((p) => p.id) });
+const MODE_LABEL: Record<PlayMode, string> = { teams: '👥 Por equipos', solo: '🙋 Cada uno a lo suyo', coop: '🤝 Todos juntos' };
+
+/** Récords del modo «todos juntos», guardados en este móvil */
+const REC_KEY = 'sbm-coop-records';
+function bumpRecord(key: string, value: number, lowerBetter: boolean): { prev: number | null; isNew: boolean } {
+  let all: Record<string, number> = {};
+  try {
+    all = JSON.parse(localStorage.getItem(REC_KEY) ?? '{}') ?? {};
+  } catch {
+    /* nada guardado */
+  }
+  const prev = typeof all[key] === 'number' ? all[key] : null;
+  const isNew = prev === null ? value > 0 : lowerBetter ? value < prev : value > prev;
+  if (isNew) {
+    all[key] = value;
+    try {
+      localStorage.setItem(REC_KEY, JSON.stringify(all));
+    } catch {
+      /* sin almacenamiento */
+    }
+  }
+  return { prev, isNew };
+}
+
 /** Marcador: equipos o, si se juega cada uno por su cuenta, clasificación por jugador */
 function ScoreCard({ teams, players, scores, solo }: { teams: Team[]; players: LP[]; scores: number[]; solo: boolean }) {
+  if (!solo && teams.length === 1)
+    return (
+      <div className="card row-between" data-testid="coop-score">
+        <span className="text">
+          🤝 Aciertos del grupo
+          <span className="muted small"> · {teams[0].ids.map((id) => players.find((p) => p.id === id)?.emoji).join(' ')}</span>
+        </span>
+        <b className="team-score">{scores[0] ?? 0}</b>
+      </div>
+    );
   if (!solo) return <TeamsCard teams={teams} players={players} scores={scores} />;
   const rows = teams.map((t, i) => ({ t, v: scores[i] ?? 0 })).sort((a, b) => b.v - a.v);
   return (
@@ -159,13 +198,23 @@ function TeamTurns({
   canFoul,
   verb,
   solo,
+  coop = false,
+  guessMode = false,
+  foulLabel = '⛔ Dijo una prohibida',
+  recordKey,
   onEnd,
   onExit,
 }: {
   players: LP[];
-  /** Con solo, un equipo por jugador */
+  /** Con solo, un equipo por jugador; con coop, un único equipo con todos */
   teams: Team[];
   solo: boolean;
+  coop?: boolean;
+  /** Palabra a palabra: el que va rotando es quien adivina; los demás del equipo dan las pistas */
+  guessMode?: boolean;
+  foulLabel?: string;
+  /** Clave del récord en modo cooperativo */
+  recordKey?: string;
   seconds: number;
   deck: Card[];
   /** endless: se van sacando cartas; hat: el mismo mazo en 3 rondas hasta acabarlo */
@@ -182,11 +231,24 @@ function TeamTurns({
   const [pile, setPile] = useState<Card[]>(() => shuffle(deck));
   const [stage, setStage] = useState<'ready' | 'play' | 'turnEnd' | 'phaseEnd' | 'end'>('ready');
   const [log, setLog] = useState<Res[]>([]);
+  const [rec, setRec] = useState<{ prev: number | null; isNew: boolean } | null>(null);
   const P = (id: string) => players.find((p) => p.id === id);
 
   const nT = teams.length;
   const team = turnNo % nT;
-  const describer = teams[team].ids[Math.floor(turnNo / nT) % teams[team].ids.length];
+  const tIds = teams[team].ids;
+  const slot = Math.floor(turnNo / nT) % tIds.length;
+  /** Quien describe (o, en guessMode, quien adivina) */
+  const describer = tIds[slot];
+  /** En guessMode: los que dan pistas, empezando por el siguiente al que adivina */
+  const cluers = [...tIds.slice(slot + 1), ...tIds.slice(0, slot)];
+  const others = coop || !solo ? tIds.length - 1 : nT - 1;
+
+  const finish = (s: number[], turnsUsed: number) => {
+    if (coop && recordKey) setRec(bumpRecord(recordKey, mode === 'hat' ? turnsUsed : s[0], mode === 'hat'));
+    setStage('end');
+    onEnd(s);
+  };
   /** Cada uno por su cuenta con 3 o más: también puntúa quien lo adivina */
   const creditGuesser = solo && nT >= 3;
 
@@ -212,21 +274,13 @@ function TeamTurns({
     const n = turnNo + 1;
     setTurnNo(n);
     setLog([]);
-    if (mode === 'endless' && n >= turnsEach * nT) {
-      setStage('end');
-      onEnd(scores);
-      return;
-    }
+    if (mode === 'endless' && n >= turnsEach * nT) return finish(scores, n);
     setStage('ready');
   };
 
   const nextPhase = () => {
     setLog([]);
-    if (phase + 1 >= HAT_PHASES.length) {
-      setStage('end');
-      onEnd(scores);
-      return;
-    }
+    if (phase + 1 >= HAT_PHASES.length) return finish(scores, turnNo + 1);
     setPhase(phase + 1);
     setPile(shuffle(deck));
     setTurnNo(turnNo + 1);
@@ -247,13 +301,30 @@ function TeamTurns({
   if (stage === 'end') {
     const top = Math.max(...scores);
     const best = teams.filter((_, i) => scores[i] === top);
-    const title =
-      best.length > 1 ? '¡Empate!' : solo ? `¡Gana ${best[0].icon} ${best[0].name}!` : `¡Gana el ${best[0].icon} ${best[0].name}!`;
+    const turnsUsed = turnNo + 1;
+    const title = coop
+      ? mode === 'hat'
+        ? `¡Lo habéis conseguido en ${turnsUsed} turnos!`
+        : `¡Habéis acertado ${scores[0]}!`
+      : best.length > 1
+        ? '¡Empate!'
+        : solo
+          ? `¡Gana ${best[0].icon} ${best[0].name}!`
+          : `¡Gana el ${best[0].icon} ${best[0].name}!`;
     return (
       <div className="page">
         <div className="center-block" data-testid="team-final">
-          <div className="big-emoji">🏆</div>
+          <div className="big-emoji">{coop ? '🤝' : '🏆'}</div>
           <h1 className="title center">{title}</h1>
+          {coop && rec && (
+            <p className="center" data-testid="coop-record">
+              {rec.isNew
+                ? rec.prev === null
+                  ? '🎉 Primer récord de este móvil. ¡A por más!'
+                  : `🎉 ¡Nuevo récord! El anterior era ${rec.prev}.`
+                : `Récord de este móvil: ${rec.prev}${mode === 'hat' ? ' turnos' : ''}. ¡Otra y lo batís!`}
+            </p>
+          )}
         </div>
         <ScoreCard teams={teams} players={players} scores={scores} solo={solo} />
         <button className="btn btn-primary btn-huge" onClick={onExit}>
@@ -265,13 +336,53 @@ function TeamTurns({
 
   if (stage === 'ready') {
     const d = P(describer);
+    if (guessMode)
+      return (
+        <div className="page pass-page" data-testid="turn-ready">
+          {head}
+          {!coop && (
+            <p className="center">
+              <b>
+                {teams[team].icon} {teams[team].name}
+              </b>
+            </p>
+          )}
+          <div className="big-emoji">🙈</div>
+          <h1 className="title center" data-testid="guesser">
+            Adivina {d?.emoji} {d?.name}
+          </h1>
+          <p className="center">
+            {d?.name}, no mires la pantalla. El móvil lo tienen los que dan pistas: una palabra cada uno, por este orden, hasta que {d?.name}{' '}
+            la adivine. Tenéis {seconds} s.
+          </p>
+          <p className="center cluer-order" data-testid="cluers">
+            {cluers.map((id) => `${P(id)?.emoji} ${P(id)?.name}`).join(' → ')}
+            {cluers.length > 1 ? ' → …' : ''}
+          </p>
+          <ScoreCard teams={teams} players={players} scores={scores} solo={false} />
+          <button
+            className="btn btn-primary btn-huge"
+            onClick={() => {
+              unlockAudio();
+              setStage('play');
+            }}
+          >
+            ¡Empezar!
+          </button>
+          <button className="link muted-link" onClick={onExit}>
+            ‹ Dejar el juego
+          </button>
+        </div>
+      );
     return (
       <div className="page pass-page" data-testid="turn-ready">
         {head}
         <div className="big-emoji">{d?.emoji}</div>
         <h1 className="title center">Pásale el móvil a {d?.name}</h1>
         <p className="center">
-          {solo ? `${verb[0].toUpperCase()}${verb.slice(1)}; ${nT === 2 ? 'el otro adivina' : 'los demás adivinan'}. Tienes ${seconds} s.` : `${teams[team].icon} ${teams[team].name}: ${verb}. Tenéis ${seconds} s.`}
+          {solo || coop
+            ? `${verb[0].toUpperCase()}${verb.slice(1)}; ${others === 1 ? 'el otro adivina' : 'los demás adivinan'}. Tienes ${seconds} s.`
+            : `${teams[team].icon} ${teams[team].name}: ${verb}. Tenéis ${seconds} s.`}
         </p>
         {mode === 'hat' && <p className="center muted">{HAT_PHASES[phase].rule}</p>}
         <ScoreCard teams={teams} players={players} scores={scores} solo={solo} />
@@ -298,6 +409,11 @@ function TeamTurns({
         <p className={`center mono big-count ${left <= 5 ? 'is-hot-text' : ''}`} data-testid="turn-left">
           {left} s
         </p>
+        {guessMode && (
+          <p className="center small" data-testid="guess-who">
+            🙈 Adivina <b>{P(describer)?.name}</b> · Pistas: {cluers.map((id) => P(id)?.name).join(' → ')}
+          </p>
+        )}
         <div className="card word-card" data-testid="word-card">
           {card?.sub && <span className="label">{card.sub}</span>}
           <b className="word-big" data-testid="word">
@@ -334,7 +450,7 @@ function TeamTurns({
             </button>
             {canFoul && (
               <button className="btn btn-danger" onClick={() => answer('foul')}>
-                ⛔ Dijo una prohibida
+                {foulLabel}
               </button>
             )}
           </div>
@@ -376,35 +492,41 @@ function TeamTurns({
       <ScoreCard teams={teams} players={players} scores={scores} solo={solo} />
       {stage === 'phaseEnd' ? (
         <button className="btn btn-primary btn-huge" onClick={nextPhase}>
-          {phase + 1 >= HAT_PHASES.length ? 'Ver quién gana' : `Empezar ${HAT_PHASES[phase + 1].name}`}
+          {phase + 1 >= HAT_PHASES.length ? (coop ? 'Ver cómo ha ido' : 'Ver quién gana') : `Empezar ${HAT_PHASES[phase + 1].name}`}
         </button>
       ) : (
         <button className="btn btn-primary btn-huge" onClick={nextTurn}>
-          {mode === 'endless' && turnNo + 1 >= turnsEach * nT ? 'Ver quién gana' : 'Siguiente turno'}
+          {mode === 'endless' && turnNo + 1 >= turnsEach * nT ? (coop ? 'Ver cómo ha ido' : 'Ver quién gana') : 'Siguiente turno'}
         </button>
       )}
     </div>
   );
 }
 
-/** Con menos de 4 no hay equipos: cada uno por su cuenta */
+/** Con menos de 4 no hay equipos */
 const canTeams = (players: LP[]) => players.length >= 4;
 
-/** Cómo se puntúa jugando cada uno por su cuenta */
-const soloRule = (n: number) =>
-  n === 2
-    ? 'Con dos: uno describe y el otro adivina, y os vais turnando. Cada acierto es un punto para quien describe: gana quien mejor lo explique.'
-    : 'Cada uno por su cuenta: por turnos, uno describe y los demás adivinan. Cada acierto da +1 a quien describe y +1 a quien lo adivina.';
+/** Cómo se puntúa según el modo */
+const modeRule = (mode: PlayMode, n: number) =>
+  mode === 'coop'
+    ? n === 2
+      ? 'Juntos: uno describe y el otro adivina, y os vais turnando. Todos los aciertos suman para los dos: intentad batir vuestro récord.'
+      : 'Todos juntos: por turnos, uno describe y los demás adivinan. Todos los aciertos suman para el grupo: intentad batir vuestro récord.'
+    : n === 2
+      ? 'Uno contra uno: uno describe y el otro adivina, y os vais turnando. Cada acierto es un punto para quien describe: gana quien mejor lo explique.'
+      : 'Cada uno a lo suyo: por turnos, uno describe y los demás adivinan. Cada acierto da +1 a quien describe y +1 a quien lo adivina.';
 
-/** Pantalla común de preparación: por equipos o cada uno por su cuenta */
+/** Pantalla común de preparación: por equipos, cada uno a lo suyo o todos juntos */
 function TeamSetup({
   title,
   howto,
   players,
   teams,
   setTeams,
-  solo,
-  setSolo,
+  mode,
+  setMode,
+  modes,
+  rule,
   children,
   onStart,
   onExit,
@@ -414,36 +536,36 @@ function TeamSetup({
   players: LP[];
   teams: Team[];
   setTeams: (t: Team[]) => void;
-  solo: boolean;
-  setSolo: (v: boolean) => void;
+  mode: PlayMode;
+  setMode: (v: PlayMode) => void;
+  /** Modos que se pueden elegir (por defecto: equipos desde 4, y siempre cada uno a lo suyo y todos juntos) */
+  modes?: PlayMode[];
+  /** Texto de reglas propio para el modo elegido */
+  rule?: string;
   children?: React.ReactNode;
   onStart: () => void;
   onExit: () => void;
 }) {
+  const options = modes ?? ([...(canTeams(players) ? ['teams'] : []), 'solo', 'coop'] as PlayMode[]);
   return (
     <div className="page">
       <h1 className="title center">{title}</h1>
       <p className="center muted small">{howto}</p>
-      {canTeams(players) && (
+      {options.length > 1 && (
         <div className="seg seg-wide" role="radiogroup" aria-label="Cómo jugar">
-          {(
-            [
-              [false, '👥 Por equipos'],
-              [true, '🙋 Cada uno por su cuenta'],
-            ] as const
-          ).map(([v, l]) => (
-            <button key={l} role="radio" aria-checked={solo === v} className={`seg-btn ${solo === v ? 'is-on' : ''}`} onClick={() => setSolo(v)}>
-              {l}
+          {options.map((v) => (
+            <button key={v} role="radio" aria-checked={mode === v} className={`seg-btn ${mode === v ? 'is-on' : ''}`} onClick={() => setMode(v)}>
+              {MODE_LABEL[v]}
             </button>
           ))}
         </div>
       )}
-      {solo ? (
-        <p className="card small" data-testid="solo-rule">
-          {soloRule(players.length)}
-        </p>
-      ) : (
+      {mode === 'teams' ? (
         <TeamsCard teams={teams} players={players} onShuffle={() => setTeams(makeTeams(players))} />
+      ) : (
+        <p className="card small" data-testid="mode-rule">
+          {rule ?? modeRule(mode, players.length)}
+        </p>
       )}
       <div className="card">{children}</div>
       <button className="btn btn-primary btn-huge" onClick={onStart}>
@@ -456,6 +578,9 @@ function TeamSetup({
   );
 }
 
+/** Equipos con los que se juega según el modo */
+const teamsFor = (mode: PlayMode, teams: Team[], order: LP[]) => (mode === 'solo' ? soloTeams(order) : mode === 'coop' ? [coopTeam(order)] : teams);
+
 const teamPoints = (teams: Team[], scores: number[]) =>
   Object.fromEntries(teams.flatMap((t, i) => t.ids.map((id) => [id, scores[i]])));
 
@@ -463,9 +588,11 @@ const teamPoints = (teams: Team[], scores: number[]) =>
 
 export function LocalTabu({ players, addPoints, onExit }: Props) {
   const [teams, setTeams] = useState(() => makeTeams(players));
-  const [solo, setSolo] = useState(() => !canTeams(players));
-  const [order] = useState(() => soloTeams(shuffle(players)));
-  const playTeams = solo ? order : teams;
+  const [mode, setMode] = useState<PlayMode>(() => defaultMode(players));
+  const [order] = useState(() => shuffle(players));
+  const playTeams = teamsFor(mode, teams, order);
+  const solo = mode === 'solo';
+  const coop = mode === 'coop';
   const [seconds, setSeconds] = useState(60);
   const [turns, setTurns] = useState(3);
   const [go, setGo] = useState(false);
@@ -475,10 +602,12 @@ export function LocalTabu({ players, addPoints, onExit }: Props) {
         players={players}
         teams={playTeams}
         solo={solo}
+        coop={coop}
+        recordKey={`tabu-${seconds}-${turns}x${players.length}`}
         seconds={seconds}
         deck={TABU.map((c) => ({ text: c.w, forbid: c.f }))}
         mode="endless"
-        turnsEach={turns}
+        turnsEach={coop ? turns * players.length : turns}
         canFoul
         verb="describe la palabra sin decir las prohibidas"
         onEnd={(s) => addPoints(teamPoints(playTeams, s))}
@@ -492,13 +621,13 @@ export function LocalTabu({ players, addPoints, onExit }: Props) {
       players={players}
       teams={teams}
       setTeams={setTeams}
-      solo={solo}
-      setSolo={setSolo}
+      mode={mode}
+      setMode={setMode}
       onStart={() => setGo(true)}
       onExit={onExit}
     >
       <Stepper label="Segundos por turno" text={`${seconds} s`} onMinus={() => setSeconds(clamp(seconds - 15, 30, 180))} onPlus={() => setSeconds(clamp(seconds + 15, 30, 180))} />
-      <Stepper label={solo ? 'Turnos por jugador' : 'Turnos por equipo'} text={String(turns)} testid="turns-each" onMinus={() => setTurns(clamp(turns - 1, 1, 10))} onPlus={() => setTurns(clamp(turns + 1, 1, 10))} />
+      <Stepper label={mode === 'teams' ? 'Turnos por equipo' : 'Turnos por jugador'} text={String(turns)} testid="turns-each" onMinus={() => setTurns(clamp(turns - 1, 1, 10))} onPlus={() => setTurns(clamp(turns + 1, 1, 10))} />
     </TeamSetup>
   );
 }
@@ -507,9 +636,11 @@ export function LocalTabu({ players, addPoints, onExit }: Props) {
 
 export function LocalMimica({ players, addPoints, onExit }: Props) {
   const [teams, setTeams] = useState(() => makeTeams(players));
-  const [solo, setSolo] = useState(() => !canTeams(players));
-  const [order] = useState(() => soloTeams(shuffle(players)));
-  const playTeams = solo ? order : teams;
+  const [mode, setMode] = useState<PlayMode>(() => defaultMode(players));
+  const [order] = useState(() => shuffle(players));
+  const playTeams = teamsFor(mode, teams, order);
+  const solo = mode === 'solo';
+  const coop = mode === 'coop';
   const [seconds, setSeconds] = useState(60);
   const [turns, setTurns] = useState(3);
   const [cats, setCats] = useState<string[]>([]);
@@ -521,10 +652,12 @@ export function LocalMimica({ players, addPoints, onExit }: Props) {
         players={players}
         teams={playTeams}
         solo={solo}
+        coop={coop}
+        recordKey={`mimica-${seconds}-${turns}x${players.length}`}
         seconds={seconds}
         deck={deck}
         mode="endless"
-        turnsEach={turns}
+        turnsEach={coop ? turns * players.length : turns}
         canFoul={false}
         verb="representa sin hablar"
         onEnd={(s) => addPoints(teamPoints(playTeams, s))}
@@ -538,8 +671,8 @@ export function LocalMimica({ players, addPoints, onExit }: Props) {
       players={players}
       teams={teams}
       setTeams={setTeams}
-      solo={solo}
-      setSolo={setSolo}
+      mode={mode}
+      setMode={setMode}
       onStart={() => setGo(true)}
       onExit={onExit}
     >
@@ -558,7 +691,7 @@ export function LocalMimica({ players, addPoints, onExit }: Props) {
         })}
       </div>
       <Stepper label="Segundos por turno" text={`${seconds} s`} onMinus={() => setSeconds(clamp(seconds - 15, 30, 180))} onPlus={() => setSeconds(clamp(seconds + 15, 30, 180))} />
-      <Stepper label={solo ? 'Turnos por jugador' : 'Turnos por equipo'} text={String(turns)} testid="turns-each" onMinus={() => setTurns(clamp(turns - 1, 1, 10))} onPlus={() => setTurns(clamp(turns + 1, 1, 10))} />
+      <Stepper label={mode === 'teams' ? 'Turnos por equipo' : 'Turnos por jugador'} text={String(turns)} testid="turns-each" onMinus={() => setTurns(clamp(turns - 1, 1, 10))} onPlus={() => setTurns(clamp(turns + 1, 1, 10))} />
     </TeamSetup>
   );
 }
@@ -568,9 +701,11 @@ export function LocalMimica({ players, addPoints, onExit }: Props) {
 export function LocalSombrero({ players, addPoints, onExit }: Props) {
   const { toast } = useUi();
   const [teams, setTeams] = useState(() => makeTeams(players));
-  const [solo, setSolo] = useState(() => !canTeams(players));
-  const [order] = useState(() => soloTeams(shuffle(players)));
-  const playTeams = solo ? order : teams;
+  const [mode, setMode] = useState<PlayMode>(() => defaultMode(players));
+  const [order] = useState(() => shuffle(players));
+  const playTeams = teamsFor(mode, teams, order);
+  const solo = mode === 'solo';
+  const coop = mode === 'coop';
   const [seconds, setSeconds] = useState(45);
   const [source, setSource] = useState<'azar' | 'escribir'>('azar');
   const [count, setCount] = useState(30);
@@ -589,12 +724,14 @@ export function LocalSombrero({ players, addPoints, onExit }: Props) {
         players={players}
         teams={playTeams}
         solo={solo}
+        coop={coop}
+        recordKey={`sombrero-${seconds}-${deck.length}`}
         seconds={seconds}
         deck={deck}
         mode="hat"
         turnsEach={0}
         canFoul={false}
-        verb={solo ? 'haz que adivinen todos los nombres que puedas' : 'haz que tu equipo adivine todos los nombres que puedas'}
+        verb={mode === 'teams' ? 'haz que tu equipo adivine todos los nombres que puedas' : 'haz que adivinen todos los nombres que puedas'}
         onEnd={(s) => addPoints(teamPoints(playTeams, s))}
         onExit={onExit}
       />
@@ -661,12 +798,17 @@ export function LocalSombrero({ players, addPoints, onExit }: Props) {
   return (
     <TeamSetup
       title="🎩 El sombrero"
-      howto="Las mismas cartas se juegan 3 veces: primero describiendo, luego con una sola palabra y al final con mímica. Cada carta acertada: +1. Gana quien tenga más puntos al acabar las 3 rondas."
+      howto="Las mismas cartas se juegan 3 veces: primero describiendo, luego con una sola palabra y al final con mímica. Cada carta acertada: +1."
       players={players}
       teams={teams}
       setTeams={setTeams}
-      solo={solo}
-      setSolo={setSolo}
+      mode={mode}
+      setMode={setMode}
+      rule={
+        coop
+          ? `Todos juntos: por turnos, uno describe y ${players.length === 2 ? 'el otro adivina' : 'los demás adivinan'}. Hay que acabar las cartas de las 3 rondas en los menos turnos posibles: intentad batir vuestro récord.`
+          : undefined
+      }
       onStart={() => {
         unlockAudio();
         if (source === 'azar') {
@@ -1044,7 +1186,10 @@ function Sketch({ onChange }: { onChange: (s: Stroke[]) => void }) {
 }
 
 export function LocalTelefono({ players, onExit }: Props) {
+  const two = players.length < 3;
   const [seconds, setSeconds] = useState(60);
+  /** La frase inicial la pone el móvil (con 2, siempre) */
+  const [fromPhone, setFromPhone] = useState(two);
   const [order, setOrder] = useState<LP[]>([]);
   const [steps, setSteps] = useState<Step[]>([]);
   const [peek, setPeek] = useState(false);
@@ -1052,49 +1197,84 @@ export function LocalTelefono({ players, onExit }: Props) {
   const [txt, setTxt] = useState('');
   const [strokes, setStrokes] = useState<Stroke[]>([]);
   const [shown, setShown] = useState(1);
+  /** Cadenas que han llegado bien / jugadas */
+  const [tally, setTally] = useState({ ok: 0, all: 0, judged: false });
+  const usedPhrases = useRef<string[]>([]);
 
+  const phone = fromPhone || two;
+  const offset = phone ? 1 : 0;
+  const total = order.length + offset;
   const k = steps.length;
-  const p = order[k];
+  const p = order[k - offset];
   const drawing = k % 2 === 1;
   const prev = steps[k - 1];
 
-  const push = (s: Step) => {
-    const all = [...steps, s];
+  const randomPhrase = () => {
+    let free = FRASES_DIBUJO.filter((f) => !usedPhrases.current.includes(f));
+    if (!free.length) {
+      usedPhrases.current = [];
+      free = FRASES_DIBUJO;
+    }
+    const f = free[Math.floor(Math.random() * free.length)];
+    usedPhrases.current.push(f);
+    return f;
+  };
+
+  const start = (o: LP[]) => {
+    unlockAudio();
+    setOrder(o);
+    setSteps(phone ? [{ by: '', text: randomPhrase() }] : []);
+    setPeek(false);
+    setTally((t) => ({ ...t, judged: false }));
+    setStage('step');
+  };
+
+  const push = (st: Step) => {
+    const all = [...steps, st];
     setSteps(all);
     setTxt('');
     setStrokes([]);
     setPeek(false);
-    if (all.length >= order.length) {
+    if (all.length >= total) {
       setShown(1);
       setStage('show');
     }
   };
   const strokesRef = useRef<Stroke[]>([]);
   strokesRef.current = strokes;
-  const left = useCountdown(stage === 'step' && peek && drawing, seconds, () => push({ by: p.id, strokes: strokesRef.current.filter((s) => s.length >= 2) }));
+  const left = useCountdown(stage === 'step' && peek && drawing, seconds, () => push({ by: p.id, strokes: strokesRef.current.filter((x) => x.length >= 2) }));
 
   if (stage === 'setup')
     return (
       <div className="page">
         <h1 className="title center">✏️ Cadena de dibujos</h1>
         <p className="center muted small">
-          El primero escribe una frase. El siguiente la dibuja sin ver nada más. El siguiente mira solo el dibujo y escribe qué cree que es. Y así
-          hasta que hayáis pasado todos. Al final se ve en qué ha acabado la frase.
+          {two
+            ? 'Juntos: el móvil le enseña una frase a uno, que la dibuja sin escribir letras. El otro mira solo el dibujo y escribe qué cree que es. Luego os cambiáis. ¿Cuántas llegan bien?'
+            : 'El primero escribe una frase. El siguiente la dibuja sin ver nada más. El siguiente mira solo el dibujo y escribe qué cree que es. Y así hasta que hayáis pasado todos. Al final se ve en qué ha acabado la frase.'}
         </p>
         <div className="card">
+          {!two && (
+            <div className="row-between">
+              <span className="text">Frase inicial</span>
+              <div className="seg" role="radiogroup" aria-label="Frase inicial">
+                {(
+                  [
+                    [false, '✍️ La escribe el primero'],
+                    [true, '🎲 La pone el móvil'],
+                  ] as const
+                ).map(([v, l]) => (
+                  <button key={l} role="radio" aria-checked={fromPhone === v} className={`seg-btn ${fromPhone === v ? 'is-on' : ''}`} onClick={() => setFromPhone(v)}>
+                    {l}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <Stepper label="Segundos para dibujar" text={`${seconds} s`} onMinus={() => setSeconds(clamp(seconds - 15, 15, 180))} onPlus={() => setSeconds(clamp(seconds + 15, 15, 180))} />
-          <p className="muted small">Mejor con número par de jugadores… pero vale cualquiera a partir de 3.</p>
+          {!two && <p className="muted small">Vale cualquier número a partir de 3; con 2 se juega en pareja.</p>}
         </div>
-        <button
-          className="btn btn-primary btn-huge"
-          onClick={() => {
-            unlockAudio();
-            setOrder(shuffle(players));
-            setSteps([]);
-            setPeek(false);
-            setStage('step');
-          }}
-        >
+        <button className="btn btn-primary btn-huge" onClick={() => start(shuffle(players))}>
           Empezar
         </button>
         <button className="link muted-link" onClick={onExit}>
@@ -1104,28 +1284,47 @@ export function LocalTelefono({ players, onExit }: Props) {
     );
 
   if (stage === 'show') {
+    const done = shown >= steps.length;
     return (
       <div className="page" data-testid="tel-show">
         <h1 className="title center">📜 Así ha quedado</h1>
-        {steps.slice(0, shown).map((s, i) => {
-          const who = order[i];
+        {steps.slice(0, shown).map((st, i) => {
+          const who = i < offset ? null : order[i - offset];
           return (
             <div key={i} className="card tel-step">
               <span className="label">
-                {who.emoji} {who.name} {s.strokes ? 'dibujó' : i === 0 ? 'escribió' : 'creyó que era'}
+                {who ? `${who.emoji} ${who.name} ${st.strokes ? 'dibujó' : i === 0 ? 'escribió' : 'creyó que era'}` : '📱 El móvil propuso'}
               </span>
-              {s.strokes ? <Drawing strokes={s.strokes} /> : <p className="question-text">«{s.text}»</p>}
+              {st.strokes ? <Drawing strokes={st.strokes} /> : <p className="question-text">«{st.text}»</p>}
             </div>
           );
         })}
-        {shown < steps.length ? (
+        {!done ? (
           <button className="btn btn-primary btn-huge" onClick={() => setShown(shown + 1)}>
             Ver el siguiente
           </button>
+        ) : !tally.judged ? (
+          <div className="card stack" data-testid="tel-judge">
+            <span className="label">¿Ha llegado bien la frase?</span>
+            <div className="footer-row">
+              <button className="btn btn-ok" onClick={() => setTally((t) => ({ ok: t.ok + 1, all: t.all + 1, judged: true }))}>
+                ✅ ¡Sí!
+              </button>
+              <button className="btn btn-soft" onClick={() => setTally((t) => ({ ...t, all: t.all + 1, judged: true }))}>
+                ❌ Se perdió
+              </button>
+            </div>
+          </div>
         ) : (
           <>
-            <button className="btn btn-primary btn-huge" onClick={() => setStage('setup')}>
+            <p className="center" data-testid="tel-tally">
+              🤝 Han llegado bien {tally.ok} de {tally.all} {tally.all === 1 ? 'cadena' : 'cadenas'}
+            </p>
+            <button className="btn btn-primary btn-huge" onClick={() => start([...order.slice(1), order[0]])}>
               Otra cadena
+            </button>
+            <button className="link" onClick={() => setStage('setup')}>
+              Cambiar ajustes
             </button>
             <button className="link muted-link" onClick={onExit}>
               ‹ Cambiar de juego
@@ -1140,7 +1339,7 @@ export function LocalTelefono({ players, onExit }: Props) {
     return (
       <div className="page pass-page" data-testid="tel-pass">
         <p className="round-label">
-          Paso {k + 1} de {order.length}
+          Paso {k - offset + 1} de {order.length}
         </p>
         <div className="big-emoji">{p.emoji}</div>
         <h1 className="title center">Pásale el móvil a {p.name}</h1>
@@ -1158,7 +1357,7 @@ export function LocalTelefono({ players, onExit }: Props) {
           Dibuja: <b>{prev?.text}</b> · <span className="mono">{left} s</span>
         </p>
         <Sketch onChange={setStrokes} />
-        <button className="btn btn-primary" onClick={() => push({ by: p.id, strokes: strokes.filter((s) => s.length >= 2) })}>
+        <button className="btn btn-primary" onClick={() => push({ by: p.id, strokes: strokes.filter((x) => x.length >= 2) })}>
           ✅ Listo, tapar y pasar
         </button>
       </div>
@@ -1187,10 +1386,85 @@ export function LocalTelefono({ players, onExit }: Props) {
         </button>
       </form>
       {k === 0 && (
-        <button className="link" onClick={() => setTxt(FRASES_DIBUJO[Math.floor(Math.random() * FRASES_DIBUJO.length)])}>
+        <button className="link" onClick={() => setTxt(randomPhrase())}>
           🎲 Sugiéreme una
         </button>
       )}
     </div>
+  );
+}
+
+// ───────── Palabra a palabra ─────────
+
+/** Grupos de 3 como mínimo: con 6 o más se puede jugar por equipos */
+const canWordTeams = (players: LP[]) => players.length >= 6;
+
+/**
+ * Palabra a palabra: uno adivina y los demás de su grupo le dan pistas diciendo UNA palabra cada uno, por
+ * turnos, hasta formar una frase («Cuando — viajas — te — alojas — en — un…» → ¡Hotel!).
+ * Todos juntos (cooperativo, contra el récord) o, desde 6, por equipos de 3 o más.
+ */
+export function LocalPalabras({ players, addPoints, onExit }: Props) {
+  const [teams, setTeams] = useState(() => makeTeams(players));
+  const [mode, setMode] = useState<PlayMode>(() => (canWordTeams(players) ? 'teams' : 'coop'));
+  const [order] = useState(() => shuffle(players));
+  const playTeams = teamsFor(mode, teams, order);
+  const coop = mode === 'coop';
+  const [seconds, setSeconds] = useState(60);
+  const [turns, setTurns] = useState(2);
+  const [go, setGo] = useState(false);
+  const [deck] = useState<Card[]>(() =>
+    [...new Set([...PALABRAS, ...TABU.map((c) => c.w)].map((w) => w[0].toUpperCase() + w.slice(1)))].map((text) => ({ text })),
+  );
+  if (go)
+    return (
+      <TeamTurns
+        players={players}
+        teams={playTeams}
+        solo={false}
+        coop={coop}
+        guessMode
+        recordKey={`palabras-${seconds}-${turns}x${players.length}`}
+        seconds={seconds}
+        deck={deck}
+        mode="endless"
+        turnsEach={coop ? turns * players.length : turns}
+        canFoul
+        foulLabel="⛔ Falta"
+        verb="adivina"
+        onEnd={(s) => addPoints(teamPoints(playTeams, s))}
+        onExit={onExit}
+      />
+    );
+  return (
+    <TeamSetup
+      title="🗣️ Palabra a palabra"
+      howto="Uno adivina sin mirar el móvil. Los demás le dan pistas diciendo UNA palabra cada uno, por turnos, hasta formar una frase: «Cuando — viajas — te — alojas — en — un…» → ¡Hotel! No vale decir la palabra ni otra de su familia, ni dos palabras seguidas. Acierto: +1. Falta: −1. Se puede pasar."
+      players={players}
+      teams={teams}
+      setTeams={setTeams}
+      mode={mode}
+      setMode={setMode}
+      modes={canWordTeams(players) ? ['teams', 'coop'] : ['coop']}
+      rule={
+        players.length >= 6
+          ? 'Todos juntos: uno adivina y todos los demás dan pistas. Los aciertos suman para el grupo: intentad batir vuestro récord.'
+          : `Todos juntos: os vais turnando para adivinar y ${players.length === 3 ? 'los otros dos' : 'los demás'} dan las pistas. Los aciertos suman para el grupo: intentad batir vuestro récord. Desde 6 jugadores podéis jugar por equipos.`
+      }
+      onStart={() => {
+        unlockAudio();
+        setGo(true);
+      }}
+      onExit={onExit}
+    >
+      <Stepper label="Segundos por turno" text={`${seconds} s`} onMinus={() => setSeconds(clamp(seconds - 15, 30, 180))} onPlus={() => setSeconds(clamp(seconds + 15, 30, 180))} />
+      <Stepper
+        label={mode === 'teams' ? 'Turnos por equipo' : 'Veces que adivina cada uno'}
+        text={String(turns)}
+        testid="turns-each"
+        onMinus={() => setTurns(clamp(turns - 1, 1, 10))}
+        onPlus={() => setTurns(clamp(turns + 1, 1, 10))}
+      />
+    </TeamSetup>
   );
 }

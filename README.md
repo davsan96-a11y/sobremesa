@@ -1,7 +1,7 @@
 # La Sobremesa
 
 Juegos de fiesta para jugar en grupo desde el móvil (sin instalar nada). Una sala, un código/QR y
-14 juegos online, más 12 para jugar con un solo móvil (10 de ellos desde 2 personas); los puntos de toda la noche se van sumando.
+14 juegos online (12 desde 2 personas), más 13 para jugar con un solo móvil (11 de ellos desde 2); los puntos de toda la noche se van sumando.
 
 **URL pública:** https://davsan96-a11y.github.io/sobremesa/
 
@@ -18,7 +18,7 @@ Juegos de fiesta para jugar en grupo desde el móvil (sin instalar nada). Una sa
 | 💣 **La bomba** | Palabra encadenada pasando un cojín; todos los móviles hacen tic-tac y explota al azar. |
 | 🕵️ **El impostor** | Todos tienen la palabra menos el impostor. 6 tipos de partida (clásico, con pista, infiltrado, curiosidad falsa…). |
 | 🪤 **Respuesta trampa** | Pregunta rara: cada uno inventa una respuesta creíble y se vota cuál es la de verdad. |
-| 🤭 **¿Quién es más probable…?** | Todos votan en secreto a alguien de la mesa; +1 a los que votan como la mayoría. |
+| 🤭 **¿Quién es más probable…?** | Todos votan en secreto a alguien de la mesa; +1 a los que votan como la mayoría (con 2: si coincidís). |
 | 🗳️ **Mayoría manda** | Pregunta con opciones: puntúan los que votan lo mismo que la mayoría. |
 | 🔨 **Subasta de preguntas** | Se ve el tema, se apuesta de 1 a 5 y luego sale la pregunta: aciertas, ganas; fallas, pierdes. |
 | ⛓️ **Palabra encadenada** | Por turnos, cada uno en su móvil y con pocos segundos (ajustable). |
@@ -27,10 +27,14 @@ Juegos de fiesta para jugar en grupo desde el móvil (sin instalar nada). Una sa
 **Con un solo móvil** (sin sala ni internet):
 - *Cara a cara (ideales para 2):* Duelo de reflejos y Tira de la cuerda (el móvil en la mesa, cada uno toca su
   mitad de la pantalla), ¿Cuánto me conoces?, Memoria (2-4) y Reloj de categorías (2 o más).
-- *En grupo (desde 2):* Móvil en la frente, Tabú, Mímica, El sombrero (3 rondas) y la bomba. Tabú, Mímica y
-  El sombrero se juegan por equipos desde 4, o «cada uno por su cuenta» (con 2 o 3, siempre así): puntúa quien
-  describe y, con 3 o más, también quien lo acierta.
-- *Desde 3:* el impostor y Cadena de dibujos.
+- *En grupo (desde 2):* Móvil en la frente, Tabú, Mímica, El sombrero (3 rondas), la bomba y Cadena de dibujos.
+  Tabú, Mímica y El sombrero tienen 3 modos: **por equipos** (desde 4), **cada uno a lo suyo** (puntúa quien
+  describe y, con 3 o más, también quien lo acierta) y **todos juntos** (cooperativo: los aciertos son del grupo y
+  se guarda el récord en el móvil; es el modo por defecto con 2). Cadena de dibujos con 2: la frase la pone el
+  móvil, uno dibuja y el otro adivina, y se cuenta cuántas cadenas llegan bien.
+- *Desde 3:* el impostor y **Palabra a palabra** (uno adivina sin mirar y los demás le dan pistas diciendo una
+  palabra cada uno, por turnos, hasta formar una frase: «Cuando — viajas — te — alojas — en — un…» → ¡Hotel!).
+  Con 3-5 se juega todos juntos contra el récord; desde 6, por equipos de 3 o más.
 
 ## Cómo se juega
 

@@ -76,6 +76,25 @@ test('¿quién es más probable?: el más votado y +1 a los de la mayoría', asy
   await finish(host, all);
 });
 
+test('con 2 online: ¿quién es más probable? solo puntúa si coincidís', async ({ browser }) => {
+  const { host, code, others, all } = await setup(browser, 2, /más probable/, { rounds: 2 });
+  const [ana] = others;
+  // Ronda 1: no coinciden → nadie puntúa
+  await host.page.getByRole('button', { name: /Ana/ }).click();
+  await ana.page.getByRole('button', { name: /Host/ }).click();
+  await stage(host, 'reveal');
+  await expect(ana.page.getByTestId('probable-winner')).toContainText('No habéis coincidido');
+  expect(await points(host, code)).toMatchObject({ Host: 0, Ana: 0 });
+  // Ronda 2: coinciden → +1 cada uno
+  await host.page.getByRole('button', { name: 'Siguiente ronda' }).click();
+  await stage(host, 'vote');
+  await host.page.getByRole('button', { name: /Ana/ }).click();
+  await ana.page.getByRole('button', { name: /Ana/ }).click();
+  await stage(host, 'reveal');
+  expect(await points(host, code)).toMatchObject({ Host: 1, Ana: 1 });
+  await finish(host, all);
+});
+
 test('respuesta trampa: inventar, votar, «la sabía» y trampas que cuelan', async ({ browser }) => {
   const { host, code, others, all } = await setup(browser, 3, /Respuesta trampa/);
   const [ana, berto] = others;
@@ -385,7 +404,7 @@ test('un solo móvil: cadena de dibujos (frase → dibujo → frase) y resultado
 });
 
 test('un solo móvil: cada juego avisa si faltan jugadores', async ({ browser }) => {
-  const page = await localPlayers(browser, ['Ana', 'Berto']);
+  const page = await localPlayers(browser, ['Ana']);
   await pick(page, /Cadena de dibujos/);
-  await expect(page.getByText('Cadena de dibujos necesita al menos 3 jugadores')).toBeVisible();
+  await expect(page.getByText('Cadena de dibujos necesita al menos 2 jugadores')).toBeVisible();
 });

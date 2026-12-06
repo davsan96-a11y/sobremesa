@@ -2,7 +2,8 @@ import { test, expect, type Browser, type BrowserContext, type Page } from '@pla
 
 /**
  * Un solo móvil desde 2 jugadores:
- *  - Tabú, Mímica y El sombrero «cada uno por su cuenta» (2 y 3 jugadores) y el cambio de modo con 4.
+ *  - Tabú, Mímica y El sombrero: todos juntos (cooperativo con récord), cada uno a lo suyo y por equipos.
+ *  - Palabra a palabra (3 juntos y 6 por equipos) y Cadena de dibujos con 2.
  *  - Juegos cara a cara: duelo de reflejos, tira de la cuerda, reloj de categorías, ¿cuánto me conoces?, memoria.
  * El reloj del navegador está controlado (page.clock) para que los tiempos sean exactos.
  */
@@ -31,13 +32,53 @@ async function localPlayers(browser: Browser, names: string[]): Promise<Page> {
 const pick = (page: Page, game: RegExp) => page.getByTestId('local-games').getByRole('button', { name: game }).click();
 const describerName = async (page: Page) => ((await page.getByTestId('turn-ready').locator('h1').textContent()) ?? '').replace('Pásale el móvil a ', '');
 
-test('tabú con 2: cada uno por su cuenta, puntos para quien describe', async ({ browser }) => {
+test('tabú con 2: juntos por defecto, con récord', async ({ browser }) => {
   const page = await localPlayers(browser, ['Ana', 'Berto']);
   await page.screenshot({ path: 'screenshots/60-lista-juegos.png', fullPage: true });
   await pick(page, /Tabú/);
-  await expect(page.getByTestId('solo-rule')).toContainText('Con dos');
-  await expect(page.getByTestId('teams')).toHaveCount(0);
+  await expect(page.getByRole('radio', { name: '🤝 Todos juntos' })).toHaveAttribute('aria-checked', 'true');
   await expect(page.getByRole('radio', { name: '👥 Por equipos' })).toHaveCount(0);
+  await expect(page.getByTestId('mode-rule')).toContainText('suman para los dos');
+  await page.screenshot({ path: 'screenshots/65-tabu-juntos.png' });
+  for (let i = 0; i < 2; i++) await page.getByRole('button', { name: 'Turnos por jugador: menos' }).click();
+  await page.getByRole('button', { name: 'Empezar' }).click();
+  await expect(page.locator('.round-label')).toContainText('Turno 1 de 2');
+  await expect(page.getByTestId('turn-ready')).toContainText('el otro adivina');
+  const first = await describerName(page);
+  await page.getByRole('button', { name: '¡Empezar!' }).click();
+  for (let i = 0; i < 3; i++) await page.getByRole('button', { name: '✅ ¡Acertado!' }).click();
+  await page.getByRole('button', { name: '⛔ Dijo una prohibida' }).click();
+  await page.getByRole('button', { name: 'Acabar el turno ya' }).click();
+  await expect(page.getByTestId('turn-end')).toContainText('+3 y −1');
+  await page.getByRole('button', { name: 'Siguiente turno' }).click();
+  expect(await describerName(page)).not.toBe(first);
+  await page.getByRole('button', { name: '¡Empezar!' }).click();
+  await page.getByRole('button', { name: '✅ ¡Acertado!' }).click();
+  await page.getByRole('button', { name: 'Acabar el turno ya' }).click();
+  await page.getByRole('button', { name: 'Ver cómo ha ido' }).click();
+  await expect(page.getByTestId('team-final')).toContainText('¡Habéis acertado 3!');
+  await expect(page.getByTestId('coop-record')).toContainText('Primer récord');
+  await page.screenshot({ path: 'screenshots/66-tabu-juntos-final.png' });
+  // Otra partida igual sin aciertos: se ve el récord
+  await page.getByRole('button', { name: 'Volver a los juegos' }).click();
+  await expect(page.getByTestId('local-players')).toContainText('3 pts');
+  await pick(page, /Tabú/);
+  for (let i = 0; i < 2; i++) await page.getByRole('button', { name: 'Turnos por jugador: menos' }).click();
+  await page.getByRole('button', { name: 'Empezar' }).click();
+  for (let t = 0; t < 2; t++) {
+    await page.getByRole('button', { name: '¡Empezar!' }).click();
+    await page.getByRole('button', { name: 'Acabar el turno ya' }).click();
+    await page.getByRole('button', { name: t === 0 ? 'Siguiente turno' : 'Ver cómo ha ido' }).click();
+  }
+  await expect(page.getByTestId('coop-record')).toContainText('Récord de este móvil: 3');
+});
+
+test('tabú con 2: uno contra uno, puntos para quien describe', async ({ browser }) => {
+  const page = await localPlayers(browser, ['Ana', 'Berto']);
+  await pick(page, /Tabú/);
+  await page.getByRole('radio', { name: '🙋 Cada uno a lo suyo' }).click();
+  await expect(page.getByTestId('mode-rule')).toContainText('Uno contra uno');
+  await expect(page.getByTestId('teams')).toHaveCount(0);
   await page.getByRole('button', { name: 'Turnos por jugador: menos' }).click();
   await page.getByRole('button', { name: 'Turnos por jugador: menos' }).click();
   await expect(page.getByTestId('turns-each')).toHaveText('1');
@@ -70,7 +111,8 @@ test('tabú con 2: cada uno por su cuenta, puntos para quien describe', async ({
 test('mímica con 3: puntúa quien describe y quien lo acierta', async ({ browser }) => {
   const page = await localPlayers(browser, ['Ana', 'Berto', 'Carla']);
   await pick(page, /Mímica/);
-  await expect(page.getByTestId('solo-rule')).toContainText('+1 a quien lo adivina');
+  await expect(page.getByRole('radio', { name: '🙋 Cada uno a lo suyo' })).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByTestId('mode-rule')).toContainText('+1 a quien lo adivina');
   for (let i = 0; i < 2; i++) await page.getByRole('button', { name: 'Turnos por jugador: menos' }).click();
   await page.getByRole('button', { name: 'Empezar' }).click();
   const actor = await describerName(page);
@@ -100,9 +142,30 @@ test('mímica con 3: puntúa quien describe y quien lo acierta', async ({ browse
   await expect(page.getByTestId('team-final')).toContainText('¡Empate!');
 });
 
-test('el sombrero con 2 y cambio de modo con 4', async ({ browser }) => {
+test('el sombrero con 2 (juntos y uno contra uno) y cambio de modo con 4', async ({ browser }) => {
   const page = await localPlayers(browser, ['Ana', 'Berto']);
   await pick(page, /El sombrero/);
+  await expect(page.getByTestId('mode-rule')).toContainText('menos turnos posibles');
+  for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'Número de cartas: menos' }).click();
+  await page.getByRole('button', { name: 'Empezar' }).click();
+  // Juntos: 10 cartas, la primera ronda en 2 turnos y las otras en 1 → 4 turnos
+  await page.getByRole('button', { name: '¡Empezar!' }).click();
+  for (let k = 0; k < 6; k++) await page.getByRole('button', { name: '✅ ¡Acertado!' }).click();
+  await page.getByRole('button', { name: 'Acabar el turno ya' }).click();
+  await page.getByRole('button', { name: 'Siguiente turno' }).click();
+  await page.getByRole('button', { name: '¡Empezar!' }).click();
+  for (let k = 0; k < 4; k++) await page.getByRole('button', { name: '✅ ¡Acertado!' }).click();
+  for (let ph = 1; ph < 3; ph++) {
+    await page.getByRole('button', { name: /^Empezar Ronda/ }).click();
+    await page.getByRole('button', { name: '¡Empezar!' }).click();
+    for (let k = 0; k < 10; k++) await page.getByRole('button', { name: '✅ ¡Acertado!' }).click();
+  }
+  await page.getByRole('button', { name: 'Ver cómo ha ido' }).click();
+  await expect(page.getByTestId('team-final')).toContainText('¡Lo habéis conseguido en 4 turnos!');
+  // Uno contra uno
+  await page.getByRole('button', { name: 'Volver a los juegos' }).click();
+  await pick(page, /El sombrero/);
+  await page.getByRole('radio', { name: '🙋 Cada uno a lo suyo' }).click();
   for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'Número de cartas: menos' }).click();
   await page.getByRole('button', { name: 'Empezar' }).click();
   const first = await describerName(page);
@@ -123,7 +186,8 @@ test('el sombrero con 2 y cambio de modo con 4', async ({ browser }) => {
   await pick(page, /Tabú/);
   await expect(page.getByRole('radio', { name: '👥 Por equipos' })).toHaveAttribute('aria-checked', 'true');
   await expect(page.getByTestId('teams')).toBeVisible();
-  await page.getByRole('radio', { name: '🙋 Cada uno por su cuenta' }).click();
+  await expect(page.getByRole('radio', { name: '🤝 Todos juntos' })).toBeVisible();
+  await page.getByRole('radio', { name: '🙋 Cada uno a lo suyo' }).click();
   await expect(page.getByTestId('teams')).toHaveCount(0);
   await page.getByRole('button', { name: 'Empezar' }).click();
   await expect(page.locator('.round-label')).toContainText('Turno 1 de 12');
@@ -305,4 +369,90 @@ test('cada juego avisa si faltan jugadores', async ({ browser }) => {
   await page.getByRole('button', { name: 'Añadir' }).click();
   await pick(page, /El impostor/);
   await expect(page.getByText('El impostor necesita al menos 3 jugadores')).toBeVisible();
+  await pick(page, /Palabra a palabra/);
+  await expect(page.getByText('Palabra a palabra necesita al menos 3 jugadores')).toBeVisible();
+});
+
+test('palabra a palabra con 3: juntos, va rotando quien adivina', async ({ browser }) => {
+  const names = ['Mamá', 'Celia', 'David'];
+  const page = await localPlayers(browser, names);
+  await pick(page, /Palabra a palabra/);
+  await expect(page.getByRole('radiogroup', { name: 'Cómo jugar' })).toHaveCount(0);
+  await expect(page.getByTestId('mode-rule')).toContainText('los otros dos dan las pistas');
+  await page.screenshot({ path: 'screenshots/67-palabras-ajustes.png' });
+  await page.getByRole('button', { name: 'Veces que adivina cada uno: menos' }).click();
+  await page.getByRole('button', { name: 'Empezar' }).click();
+  const guessers: string[] = [];
+  for (let t = 0; t < 3; t++) {
+    await expect(page.locator('.round-label')).toContainText(`Turno ${t + 1} de 3`);
+    const g = ((await page.getByTestId('guesser').textContent()) ?? '').trim();
+    const who = names.find((n) => g.endsWith(n))!;
+    guessers.push(who);
+    // Las pistas las dan los otros dos, nunca quien adivina
+    const cl = (await page.getByTestId('cluers').textContent()) ?? '';
+    for (const n of names) expect(cl.includes(n)).toBe(n !== who);
+    if (t === 0) await page.screenshot({ path: 'screenshots/68-palabras-turno.png' });
+    await page.getByRole('button', { name: '¡Empezar!' }).click();
+    await expect(page.getByTestId('guess-who')).toContainText(`Adivina ${who}`);
+    if (t === 0) {
+      await expect(page.getByTestId('word')).not.toBeEmpty();
+      await page.screenshot({ path: 'screenshots/69-palabras-jugando.png' });
+      await page.getByRole('button', { name: '✅ ¡Acertado!' }).click();
+      await page.getByRole('button', { name: '✅ ¡Acertado!' }).click();
+      await page.getByRole('button', { name: '⏭️ Pasar' }).click();
+      await page.getByRole('button', { name: '⛔ Falta' }).click();
+    }
+    await page.getByRole('button', { name: 'Acabar el turno ya' }).click();
+    if (t === 0) await expect(page.getByTestId('turn-end')).toContainText('+2 y −1');
+    await page.getByRole('button', { name: t < 2 ? 'Siguiente turno' : 'Ver cómo ha ido' }).click();
+  }
+  expect(new Set(guessers).size).toBe(3);
+  await expect(page.getByTestId('team-final')).toContainText('¡Habéis acertado 1!');
+});
+
+test('palabra a palabra con 6: por equipos de 3', async ({ browser }) => {
+  const page = await localPlayers(browser, ['Ana', 'Berto', 'Carla', 'Dani', 'Eva', 'Fran']);
+  await pick(page, /Palabra a palabra/);
+  await expect(page.getByRole('radio', { name: '👥 Por equipos' })).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByTestId('teams').locator('.team-col').first().locator('span')).toHaveCount(3);
+  await page.getByRole('button', { name: 'Empezar' }).click();
+  await expect(page.locator('.round-label')).toContainText('Turno 1 de 4');
+  await expect(page.getByTestId('turn-ready')).toContainText('Equipo Rojo');
+  // 2 que dan pistas (+ «…»)
+  await expect(page.getByTestId('cluers')).toHaveText(/^[^→]+→[^→]+→ …$/);
+  await page.getByRole('button', { name: '¡Empezar!' }).click();
+  await page.getByRole('button', { name: '✅ ¡Acertado!' }).click();
+  await page.getByRole('button', { name: 'Acabar el turno ya' }).click();
+  await page.getByRole('button', { name: 'Siguiente turno' }).click();
+  await expect(page.getByTestId('turn-ready')).toContainText('Equipo Azul');
+});
+
+test('cadena de dibujos con 2: frase del móvil, dibujar, adivinar y cambiar', async ({ browser }) => {
+  const page = await localPlayers(browser, ['Ana', 'Berto']);
+  await pick(page, /Cadena de dibujos/);
+  await expect(page.getByRole('radiogroup', { name: 'Frase inicial' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Empezar' }).click();
+  await expect(page.getByTestId('tel-pass')).toContainText('Paso 1 de 2');
+  const drawer = ((await page.getByTestId('tel-pass').locator('h1').textContent()) ?? '').replace('Pásale el móvil a ', '');
+  await page.getByRole('button', { name: /^Soy / }).click();
+  await expect(page.getByTestId('tel-draw').locator('b')).not.toBeEmpty();
+  const box = (await page.getByTestId('sketch').boundingBox())!;
+  await page.mouse.move(box.x + 40, box.y + 40);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 180, box.y + 120, { steps: 6 });
+  await page.mouse.up();
+  await page.getByRole('button', { name: '✅ Listo, tapar y pasar' }).click();
+  await expect(page.getByTestId('tel-pass')).not.toContainText(drawer);
+  await page.getByRole('button', { name: /^Soy / }).click();
+  await page.getByLabel('Tu frase').fill('Un gato');
+  await page.getByRole('button', { name: 'Tapar y pasar' }).click();
+  await expect(page.getByTestId('tel-show')).toContainText('📱 El móvil propuso');
+  await page.getByRole('button', { name: 'Ver el siguiente' }).click();
+  await page.getByRole('button', { name: 'Ver el siguiente' }).click();
+  await page.getByTestId('tel-judge').getByRole('button', { name: '✅ ¡Sí!' }).click();
+  await expect(page.getByTestId('tel-tally')).toContainText('Han llegado bien 1 de 1 cadena');
+  await page.screenshot({ path: 'screenshots/70-cadena-dos.png', fullPage: true });
+  // Otra: ahora dibuja el otro
+  await page.getByRole('button', { name: 'Otra cadena' }).click();
+  await expect(page.getByTestId('tel-pass')).not.toContainText(drawer);
 });

@@ -369,3 +369,21 @@ export const MEMO_SETS: { id: string; icon: string; name: string; items: string[
   { id: 'navidad', icon: '🎄', name: 'Navidad', items: ['🎄', '🎅', '🤶', '🦌', '⛄', '🎁', '🔔', '⭐', '🍪', '🕯️', '🧦', '❄️'] },
   { id: 'caras', icon: '😀', name: 'Caras', items: ['😀', '😂', '😍', '😎', '🤓', '😴', '🤔', '😱', '🥳', '😇', '🤠', '👻'] },
 ];
+
+/** Palabra a palabra: cosas fáciles de describir con una frase (se mezclan con las palabras del Tabú) */
+export const PALABRAS = [
+  'Hotel', 'Playa', 'Montaña', 'Avión', 'Tren', 'Maleta', 'Pasaporte', 'Paraguas', 'Bufanda', 'Gafas',
+  'Cepillo de dientes', 'Almohada', 'Despertador', 'Nevera', 'Microondas', 'Lavadora', 'Sartén', 'Tenedor', 'Servilleta', 'Mantel',
+  'Paella', 'Tortilla', 'Croqueta', 'Churros', 'Turrón', 'Polvorón', 'Uvas', 'Sandía', 'Helado', 'Pizza',
+  'Hospital', 'Farmacia', 'Colegio', 'Biblioteca', 'Supermercado', 'Gasolinera', 'Aeropuerto', 'Iglesia', 'Cine', 'Museo',
+  'Médico', 'Bombero', 'Policía', 'Cartero', 'Peluquero', 'Profesor', 'Cocinero', 'Fontanero', 'Piloto', 'Dentista',
+  'Perro', 'Gato', 'Caballo', 'Elefante', 'Jirafa', 'León', 'Mosquito', 'Abeja', 'Tiburón', 'Pingüino',
+  'Fútbol', 'Bicicleta', 'Piscina', 'Gimnasio', 'Ajedrez', 'Cartas', 'Guitarra', 'Piano', 'Karaoke', 'Disfraz',
+  'Navidad', 'Cumpleaños', 'Boda', 'Vacaciones', 'Lunes', 'Verano', 'Invierno', 'Nieve', 'Tormenta', 'Arcoíris',
+  'Luna', 'Sol', 'Estrella', 'Volcán', 'Isla', 'Desierto', 'Río', 'Bosque', 'Cueva', 'Castillo',
+  'Rey', 'Princesa', 'Pirata', 'Bruja', 'Fantasma', 'Robot', 'Astronauta', 'Superhéroe', 'Payaso', 'Mago',
+  'Teléfono', 'Ordenador', 'Televisión', 'Mando a distancia', 'Cargador', 'Contraseña', 'Selfie', 'WhatsApp', 'Auriculares', 'Batería',
+  'Árbol de Navidad', 'Belén', 'Reyes Magos', 'Regalo', 'Villancico', 'Lotería', 'Campanadas', 'Cotillón', 'Roscón', 'Papá Noel',
+  'Dormir', 'Roncar', 'Bostezar', 'Estornudar', 'Bailar', 'Cantar', 'Nadar', 'Cocinar', 'Conducir', 'Llorar',
+  'Abuela', 'Bebé', 'Vecino', 'Suegra', 'Novio', 'Gemelos', 'Jefe', 'Camarero', 'Turista', 'Ladrón',
+];

@@ -31,7 +31,9 @@ function results(state: GameState): Ops {
   const counts: Record<string, number> = {};
   for (const v of votes) counts[v.value] = (counts[v.value] ?? 0) + 1;
   const max = Math.max(0, ...Object.values(counts));
-  const top = Object.keys(counts).filter((id) => counts[id] === max);
+  let top = Object.keys(counts).filter((id) => counts[id] === max);
+  // Con dos, si no coincidís no hay mayoría
+  if ((state.pub.in_play ?? []).length === 2 && top.length > 1) top = [];
   const awards = votes.filter((v) => top.includes(v.value)).map((v) => ({ player: v.player_id, points: 1, reason: 'votó como la mayoría' }));
   return { ...awardOps('reveal', awards), pub_merge: { awards, counts, top, reveal: ['vote'] } };
 }
@@ -42,9 +44,9 @@ export const probable: GameDef = {
   name: '¿Quién es más probable…?',
   desc: 'Votad a alguien de la mesa',
   howto:
-    'Sale una frase («¿Quién es más probable que se duerma en el sofá?») y todos votáis en secreto a alguien de la mesa (vale votarse a uno mismo). Se descubre quién se lleva más votos, y los que votaron como la mayoría suman +1.',
-  min: 3,
-  rec: 4,
+    'Sale una frase («¿Quién es más probable que se duerma en el sofá?») y todos votáis en secreto a alguien de la mesa (vale votarse a uno mismo). Se descubre quién se lleva más votos, y los que votaron como la mayoría suman +1. Con dos: si votáis a la misma persona, +1 cada uno.',
+  min: 2,
+  rec: 3,
   usesRounds: true,
   start: (s) => round({ ...s, pub: {} }, 1),
   next: (s) => nextOrFinal(s, round),
@@ -79,7 +81,11 @@ function ProbableView({ state, submit, host }: ViewProps) {
         <RoundTitle state={state} />
         {question}
         <h1 className="title center" data-testid="probable-winner">
-          {top.length ? `🏆 ${joinNames(top.map((id) => `${playerOf(state, id)?.emoji} ${playerOf(state, id)?.name}`))}` : 'Nadie ha votado'}
+          {top.length
+            ? `🏆 ${joinNames(top.map((id) => `${playerOf(state, id)?.emoji} ${playerOf(state, id)?.name}`))}`
+            : Object.keys(counts).length
+              ? '🤷 No habéis coincidido'
+              : 'Nadie ha votado'}
         </h1>
         <div className="card rank-list">
           <span className="label">Votos</span>

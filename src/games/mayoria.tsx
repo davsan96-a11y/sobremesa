@@ -35,7 +35,10 @@ export function tally(n: number, votes: number[]) {
 
 function results(state: GameState): Ops {
   const votes = entriesOf<number>(state, 'vote');
-  const { top, counts } = tally(state.pub.o.length, votes.map((v) => v.value));
+  const t = tally(state.pub.o.length, votes.map((v) => v.value));
+  const { counts } = t;
+  // Con dos, si no coincidís no hay mayoría
+  const top = (state.pub.in_play ?? []).length === 2 && t.top.length > 1 ? [] : t.top;
   const unanimous = votes.length > 1 && counts.filter((c) => c > 0).length === 1;
   const awards = votes
     .filter((v) => top.includes(v.value))
@@ -49,9 +52,9 @@ export const mayoria: GameDef = {
   name: 'Mayoría manda',
   desc: 'Piensa como el resto',
   howto:
-    'Sale una pregunta («¿Playa o montaña?») y todos votáis en secreto. No se trata de lo que te gusta a ti, sino de acertar lo que votará la mayoría: los que coincidan con ella se llevan +2.',
+    'Sale una pregunta («¿Playa o montaña?») y todos votáis en secreto. No se trata de lo que te gusta a ti, sino de acertar lo que votará la mayoría: los que coincidan con ella se llevan +2. Con dos: si coincidís, +2 cada uno.',
   min: 2,
-  rec: 4,
+  rec: 3,
   usesRounds: true,
   start: (s) => round({ ...s, pub: {} }, 1),
   next: (s) => nextOrFinal(s, round),

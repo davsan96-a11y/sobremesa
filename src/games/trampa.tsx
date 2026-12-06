@@ -91,8 +91,8 @@ export const trampa: GameDef = {
   desc: 'Inventa y engaña',
   howto:
     'Sale una pregunta rara («¿Qué es un ósculo?»). Cada uno se inventa una respuesta que suene creíble. Se mezclan con la de verdad y votáis cuál es la buena. Acertar: +2. Por cada uno que caiga en tu trampa: +1.',
-  min: 3,
-  rec: 4,
+  min: 2,
+  rec: 3,
   usesRounds: true,
   start: (s) => round({ ...s, pub: {} }, 1),
   next: (s) => nextOrFinal(s, round),
