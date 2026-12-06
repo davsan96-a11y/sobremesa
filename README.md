@@ -1,7 +1,7 @@
 # La Sobremesa
 
 Juegos de fiesta para jugar en grupo desde el móvil (sin instalar nada). Una sala, un código/QR y
-14 juegos online (12 desde 2 personas), más 13 para jugar con un solo móvil (11 de ellos desde 2); los puntos de toda la noche se van sumando.
+14 juegos online (12 desde 2 personas), más 14 para jugar con un solo móvil (12 de ellos desde 2); los puntos de toda la noche se van sumando.
 
 **URL pública:** https://davsan96-a11y.github.io/sobremesa/
 
@@ -26,7 +26,8 @@ Juegos de fiesta para jugar en grupo desde el móvil (sin instalar nada). Una sa
 
 **Con un solo móvil** (sin sala ni internet):
 - *Cara a cara (ideales para 2):* Duelo de reflejos y Tira de la cuerda (el móvil en la mesa, cada uno toca su
-  mitad de la pantalla), ¿Cuánto me conoces?, Memoria (2-4) y Reloj de categorías (2 o más).
+  mitad de la pantalla), **Las dos cajas** (el premio está en una de las dos; uno mira la suya e intenta liar al
+  otro para que elija la vacía; el otro decide si se queda su caja o la cambia), ¿Cuánto me conoces?, Memoria (2-4) y Reloj de categorías (2 o más).
 - *En grupo (desde 2):* Móvil en la frente, Tabú, Mímica, El sombrero (3 rondas), la bomba y Cadena de dibujos.
   Tabú, Mímica y El sombrero tienen 3 modos: **por equipos** (desde 4; se elige cuántos equipos o parejas y quién
   va en cada uno tocando su nombre), **todos contra todos** (el primero que lo adivina se lleva +1, y quien describe

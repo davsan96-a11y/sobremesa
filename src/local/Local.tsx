@@ -8,7 +8,7 @@ import { tickGap } from '../games/bomba';
 import { IMPOSTOR_WORDS, IMP_MODES, cardText, dealImpostor, impostorsFor, showsCat, type ImpCard, type ImpMode } from '../games/impostorWords';
 import { shuffle } from '../games/framework';
 import { LocalFrente, LocalMimica, LocalPalabras, LocalSombrero, LocalTabu, LocalTelefono } from './LocalParty';
-import { LocalCategorias, LocalConoces, LocalCuerda, LocalMemoria, LocalReflejos } from './LocalDuo';
+import { LocalCajas, LocalCategorias, LocalConoces, LocalCuerda, LocalMemoria, LocalReflejos } from './LocalDuo';
 
 /**
  * Un solo móvil: se apuntan los jugadores en este móvil y se lo van pasando. No hay sala ni servidor:
@@ -28,12 +28,14 @@ type LocalGame =
   | 'categorias'
   | 'conoces'
   | 'memoria'
-  | 'palabras';
+  | 'palabras'
+  | 'cajas';
 
 /** Juegos de un móvil: mínimo de jugadores y para cuántos son (duo: cara a cara, de 2 en 2) */
 const LOCAL_GAMES: { id: LocalGame; icon: string; name: string; desc: string; min: number; who: string; duo?: boolean }[] = [
   { id: 'reflejos', icon: '⚡', name: 'Duelo de reflejos', desc: 'El primero en tocar al ver el verde', min: 2, who: '2', duo: true },
   { id: 'cuerda', icon: '🪢', name: 'Tira de la cuerda', desc: 'Toca tu mitad más rápido que el otro', min: 2, who: '2', duo: true },
+  { id: 'cajas', icon: '🎁', name: 'Las dos cajas', desc: 'Uno sabe dónde está el premio y lía al otro', min: 2, who: '2', duo: true },
   { id: 'conoces', icon: '💞', name: '¿Cuánto me conoces?', desc: 'Adivina qué ha contestado el otro', min: 2, who: '2', duo: true },
   { id: 'memoria', icon: '🃏', name: 'Memoria', desc: 'Levanta parejas por turnos', min: 2, who: '2-4', duo: true },
   { id: 'categorias', icon: '⏱️', name: 'Reloj de categorías', desc: 'Di algo de la categoría antes de que se acabe tu tiempo', min: 2, who: '2+', duo: true },
@@ -96,6 +98,7 @@ export function Local() {
   if (game === 'conoces') return <LocalConoces {...party} />;
   if (game === 'memoria') return <LocalMemoria {...party} />;
   if (game === 'palabras') return <LocalPalabras {...party} />;
+  if (game === 'cajas') return <LocalCajas {...party} />;
   return (
     <Setup
       players={players}

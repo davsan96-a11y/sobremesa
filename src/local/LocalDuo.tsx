@@ -952,3 +952,240 @@ export function LocalMemoria({ players, addPoints, onExit }: Props) {
     </div>
   );
 }
+
+// ───────── Las dos cajas ─────────
+
+type BoxStage = 'setup' | 'pass' | 'peek' | 'talk' | 'reveal' | 'end';
+
+/**
+ * Las dos cajas: cada uno tiene una caja y el premio está en una de las dos. Solo uno mira la suya.
+ * Después, con palabras, intenta convencer al otro para que elija la caja vacía. El que no ha mirado
+ * decide: quedarse con su caja o cambiarla por la del otro. Quien acaba con el premio, +1.
+ * Los papeles se van turnando.
+ */
+export function LocalCajas({ players, addPoints, onExit }: Props) {
+  const [chosen, setChosen] = useState(() => players.slice(0, 2).map((p) => p.id));
+  const [rounds, setRounds] = useState(6);
+  const [seconds, setSeconds] = useState(0);
+  const [stage, setStage] = useState<BoxStage>('setup');
+  const [round, setRound] = useState(0);
+  const [score, setScore] = useState([0, 0]);
+  /** ¿El premio está en la caja de quien mira? */
+  const [inKnower, setInKnower] = useState(false);
+  /** Lo que ha elegido quien no mira: quedarse su caja o cambiar */
+  const [pick, setPick] = useState<'keep' | 'swap' | null>(null);
+  const [history, setHistory] = useState<{ fooled: boolean }[]>([]);
+  const [left, setLeft] = useState(0);
+  const pair = chosen.map((id) => players.find((p) => p.id === id)!).filter(Boolean);
+
+  // Se alternan: en las rondas pares mira el jugador 0
+  const k = round % 2;
+  const knower = pair[k];
+  const chooser = pair[1 - k];
+
+  const startRound = (r: number) => {
+    setRound(r);
+    setInKnower(Math.random() < 0.5);
+    setPick(null);
+    setStage('pass');
+  };
+
+  const reveal = (choice: 'keep' | 'swap') => {
+    setPick(choice);
+    // Quien elige se lleva su caja (keep) o la del que mira (swap)
+    const chooserWins = choice === 'swap' ? inKnower : !inKnower;
+    const w = chooserWins ? 1 - k : k;
+    setScore((s) => s.map((v, i) => v + (i === w ? 1 : 0)));
+    setHistory((h) => [...h, { fooled: !chooserWins }]);
+    vibrate(chooserWins ? 60 : 300);
+    beep(chooserWins ? 1200 : 300, 200, 0.25);
+    setStage('reveal');
+  };
+
+  // Reloj opcional para convencer: si se acaba, quien elige se queda con su caja
+  const revealRef = useRef(reveal);
+  revealRef.current = reveal;
+  useEffect(() => {
+    if (stage !== 'talk' || !seconds) return;
+    const end = Date.now() + seconds * 1000;
+    setLeft(seconds);
+    let last = seconds;
+    const t = window.setInterval(() => {
+      const l = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+      if (l !== last) {
+        last = l;
+        setLeft(l);
+        if (l <= 5 && l > 0) beep(880, 60, 0.2);
+      }
+      if (l <= 0) {
+        window.clearInterval(t);
+        revealRef.current('keep');
+      }
+    }, 100);
+    return () => window.clearInterval(t);
+  }, [stage, seconds]);
+
+  if (stage === 'setup')
+    return (
+      <SetupPage
+        title="🎁 Las dos cajas"
+        howto="Cada uno tiene una caja y el premio está en una de las dos. Solo uno mira lo que hay en la suya y, sin enseñarla, intenta liar al otro para que elija la caja vacía. El otro decide: ¿se queda con su caja o la cambia? Quien acaba con el premio, +1. Os vais turnando."
+        canStart={pair.length === 2}
+        onStart={() => {
+          setScore([0, 0]);
+          setHistory([]);
+          startRound(0);
+        }}
+        onExit={onExit}
+      >
+        <PlayerPicker players={players} chosen={chosen} setChosen={setChosen} max={2} />
+        <div className="card">
+          <Stepper label="Rondas" text={String(rounds)} testid="box-rounds" onMinus={() => setRounds(clamp(rounds - 2, 2, 20))} onPlus={() => setRounds(clamp(rounds + 2, 2, 20))} />
+          <Stepper
+            label="Tiempo para convencer"
+            text={seconds ? `${seconds} s` : 'Sin límite'}
+            testid="box-seconds"
+            onMinus={() => setSeconds(seconds <= 30 ? 0 : seconds - 15)}
+            onPlus={() => setSeconds(seconds === 0 ? 30 : clamp(seconds + 15, 30, 180))}
+          />
+          <p className="muted small">Con tiempo: si se acaba sin decidir, cada uno se queda con su caja.</p>
+        </div>
+      </SetupPage>
+    );
+
+  const head = (
+    <p className="round-label">
+      Ronda {round + 1} de {rounds} · {pair[0].emoji} {score[0]} – {score[1]} {pair[1].emoji}
+    </p>
+  );
+
+  if (stage === 'end') {
+    const rows = pair.map((p, i) => ({ p, v: score[i] })).sort((a, b) => b.v - a.v);
+    const tie = score[0] === score[1];
+    return (
+      <Winner
+        title={tie ? '¡Empate! Igual de listos' : `¡Gana ${rows[0].p.name}!`}
+        rows={rows}
+        testid="box-final"
+        onAgain={() => setStage('setup')}
+        onExit={onExit}
+      />
+    );
+  }
+
+  if (stage === 'pass')
+    return (
+      <div className="page pass-page" data-testid="box-pass">
+        {head}
+        <div className="big-emoji">🤫</div>
+        <h1 className="title center">Pásale el móvil a {knower.name}</h1>
+        <p className="center">
+          {knower.emoji} {knower.name} va a mirar su caja. Que {chooser.emoji} {chooser.name} no mire la pantalla.
+        </p>
+        <button className="btn btn-primary btn-huge" onClick={() => setStage('peek')}>
+          Soy {knower.name}: abrir mi caja
+        </button>
+      </div>
+    );
+
+  if (stage === 'peek')
+    return (
+      <div className="page pass-page" data-testid="box-peek">
+        {head}
+        <div className="box-big" aria-hidden="true">
+          {inKnower ? '🎁' : '💨'}
+        </div>
+        <h1 className="title center" data-testid="box-content">
+          {inKnower ? '¡Tu caja tiene el premio!' : 'Tu caja está vacía'}
+        </h1>
+        <p className="center">
+          {inKnower
+            ? `Ahora convence a ${chooser.name} de que se quede con la suya… sin que se note.`
+            : `El premio lo tiene ${chooser.name}. Convéncele para que te cambie la caja.`}
+        </p>
+        <p className="center muted small">Puedes decir la verdad, mentir o hacer como que mientes. Todo vale.</p>
+        <button className="btn btn-primary btn-huge" onClick={() => setStage('talk')}>
+          Cerrar la caja
+        </button>
+      </div>
+    );
+
+  if (stage === 'talk')
+    return (
+      <div className="page" data-testid="box-talk">
+        {head}
+        {seconds > 0 && (
+          <p className={`center mono big-count ${left <= 5 ? 'is-hot-text' : ''}`} data-testid="box-left">
+            {left} s
+          </p>
+        )}
+        <h1 className="title center">🗣️ ¡A convencer!</h1>
+        <p className="center">
+          {knower.name} sabe qué hay en su caja. {chooser.name}, ¿con cuál te quedas?
+        </p>
+        <div className="box-grid">
+          {(
+            [
+              ['keep', chooser, 'Me quedo la mía'],
+              ['swap', knower, `Me quedo la de ${knower.name}`],
+            ] as const
+          ).map(([v, owner, label]) => (
+            <button key={v} className={`box-card ${pick === v ? 'is-picked' : ''}`} aria-pressed={pick === v} aria-label={label} onClick={() => setPick(v)}>
+              <span className="box-emoji">📦</span>
+              <span className="small">
+                Caja de {owner.emoji} {owner.name}
+              </span>
+              <b className="small">{label}</b>
+            </button>
+          ))}
+        </div>
+        <button className="btn btn-primary btn-huge" disabled={!pick} onClick={() => pick && reveal(pick)}>
+          {pick ? '🔓 Abrir las cajas' : 'Elige una caja'}
+        </button>
+      </div>
+    );
+
+  // reveal
+  const prizeOwner = inKnower ? knower : chooser;
+  const chooserWins = (pick === 'swap') === inKnower;
+  const winner = chooserWins ? chooser : knower;
+  const last = round + 1 >= rounds;
+  return (
+    <div className="page" data-testid="box-reveal">
+      {head}
+      <div className="box-grid">
+        {[chooser, knower].map((p) => (
+          <div key={p.id} className={`box-card is-open ${p.id === prizeOwner.id ? 'has-prize' : ''}`}>
+            <span className="box-emoji">{p.id === prizeOwner.id ? '🎁' : '💨'}</span>
+            <span className="small">
+              Caja de {p.emoji} {p.name}
+            </span>
+          </div>
+        ))}
+      </div>
+      <h1 className="title center" data-testid="box-result">
+        {winner.emoji} ¡{winner.name} se lleva el premio!
+      </h1>
+      <p className="center">
+        {chooser.name} {pick === 'swap' ? 'cambió de caja' : 'se quedó con su caja'}
+        {chooserWins ? ' e hizo bien.' : `… y ${knower.name} le ha liado.`}
+      </p>
+      <button
+        className="btn btn-primary btn-huge"
+        onClick={() => {
+          if (last) {
+            addPoints(Object.fromEntries(pair.map((p, i) => [p.id, score[i]])));
+            setStage('end');
+          } else startRound(round + 1);
+        }}
+      >
+        {last ? 'Ver quién gana' : `Siguiente ronda: mira ${pair[(round + 1) % 2].name}`}
+      </button>
+      {history.length > 1 && (
+        <p className="center muted small">
+          Engaños que han colado: {history.filter((h) => h.fooled).length} de {history.length}
+        </p>
+      )}
+    </div>
+  );
+}

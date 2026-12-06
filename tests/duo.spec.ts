@@ -497,3 +497,49 @@ test('cadena de dibujos con 2: frase del móvil, dibujar, adivinar y cambiar', a
   await page.getByRole('button', { name: 'Otra cadena' }).click();
   await expect(page.getByTestId('tel-pass')).not.toContainText(drawer);
 });
+
+test('las dos cajas: uno mira, lía al otro, se turnan y con reloj', async ({ browser }) => {
+  const page = await localPlayers(browser, ['Ana', 'Berto', 'Carla']);
+  await pick(page, /Las dos cajas/);
+  // Con 3, se eligen 2: al tocar a Carla juegan Berto y Carla
+  await page.getByTestId('player-pick').getByRole('button', { name: /Carla/ }).click();
+  for (let i = 0; i < 2; i++) await page.getByRole('button', { name: 'Rondas: menos' }).click();
+  await expect(page.getByTestId('box-rounds')).toHaveText('2');
+  await expect(page.getByTestId('box-seconds')).toHaveText('Sin límite');
+  await page.getByRole('button', { name: 'Empezar' }).click();
+  const knowers: string[] = [];
+  const pts: Record<string, number> = {};
+  for (let r = 0; r < 2; r++) {
+    const knower = ((await page.getByTestId('box-pass').locator('h1').textContent()) ?? '').replace('Pásale el móvil a ', '');
+    knowers.push(knower);
+    await page.getByRole('button', { name: `Soy ${knower}: abrir mi caja` }).click();
+    const prize = ((await page.getByTestId('box-content').textContent()) ?? '').includes('premio');
+    if (r === 0) await page.screenshot({ path: 'screenshots/72-cajas-mirar.png' });
+    await page.getByRole('button', { name: 'Cerrar la caja' }).click();
+    await expect(page.getByTestId('box-talk')).not.toContainText('premio!');
+    await expect(page.getByRole('button', { name: 'Elige una caja' })).toBeDisabled();
+    // Ronda 1: se queda la suya; ronda 2: cambia
+    const swap = r === 1;
+    await page.getByRole('button', { name: swap ? `Me quedo la de ${knower}` : 'Me quedo la mía' }).click();
+    if (r === 0) await page.screenshot({ path: 'screenshots/73-cajas-elegir.png' });
+    await page.getByRole('button', { name: '🔓 Abrir las cajas' }).click();
+    const chooser = ['Berto', 'Carla'].find((n) => n !== knower)!;
+    const winner = swap === prize ? chooser : knower;
+    pts[winner] = (pts[winner] ?? 0) + 1;
+    await expect(page.getByTestId('box-result')).toContainText(`¡${winner} se lleva el premio!`);
+    if (r === 0) await page.screenshot({ path: 'screenshots/74-cajas-abrir.png' });
+    await page.getByRole('button', { name: r === 0 ? /^Siguiente ronda/ : 'Ver quién gana' }).click();
+  }
+  expect(knowers[0]).not.toBe(knowers[1]);
+  await expect(page.getByTestId('box-final')).toContainText(pts.Berto === pts.Carla ? '¡Empate!' : '¡Gana');
+  // Revancha con reloj: si se acaba el tiempo, cada uno se queda la suya
+  await page.getByRole('button', { name: 'Revancha' }).click();
+  await page.getByRole('button', { name: 'Tiempo para convencer: más' }).click();
+  await expect(page.getByTestId('box-seconds')).toHaveText('30 s');
+  await page.getByRole('button', { name: 'Empezar' }).click();
+  await page.getByRole('button', { name: /abrir mi caja/ }).click();
+  await page.getByRole('button', { name: 'Cerrar la caja' }).click();
+  await expect(page.getByTestId('box-left')).toHaveText('30 s');
+  await page.clock.fastForward(31000);
+  await expect(page.getByTestId('box-reveal')).toContainText('se quedó con su caja');
+});

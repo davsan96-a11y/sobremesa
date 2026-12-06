@@ -2778,3 +2778,43 @@ p {
 .team-col {
   gap: 6px;
 }
+
+/* Las dos cajas */
+.box-big {
+  font-size: 6rem;
+  text-align: center;
+  line-height: 1.1;
+}
+.box-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.box-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 16px 8px;
+  border-radius: 18px;
+  border: 2px solid transparent;
+  background: var(--surface-2);
+  color: inherit;
+  font: inherit;
+  text-align: center;
+  touch-action: manipulation;
+}
+button.box-card {
+  cursor: pointer;
+}
+.box-card.is-picked {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 18%, var(--surface-2));
+}
+.box-card.has-prize {
+  border-color: var(--accent);
+}
+.box-emoji {
+  font-size: 3.5rem;
+  line-height: 1.1;
+}
