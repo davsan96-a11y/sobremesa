@@ -324,6 +324,19 @@ test('un solo móvil: impostor pasando el móvil y bomba', async ({ browser }) =
   const word = roles.find((r) => !r.includes('impostor'))!;
   expect(roles.filter((r) => r === word)).toHaveLength(3);
   await expect(page.getByTestId('order')).toBeVisible();
+  // A Carla se le ha olvidado: vuelve a ver su tarjeta (la misma que le salió)
+  await page.getByRole('button', { name: 'Volver a ver la tarjeta de Carla' }).click();
+  await expect(page.getByTestId('again-pass')).toContainText('Pásale el móvil a Carla');
+  await expect(page.getByTestId('local-role')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Soy Carla: ver mi tarjeta' }).click();
+  await expect(page.getByTestId('local-role')).toHaveText(roles[2]);
+  await page.screenshot({ path: 'screenshots/84-movil-ver-otra-vez.png' });
+  await page.getByRole('button', { name: 'Tapar y seguir jugando' }).click();
+  await expect(page.getByTestId('order')).toBeVisible();
+  // Si se pulsa sin querer, se puede volver sin ver nada
+  await page.getByRole('button', { name: 'Volver a ver la tarjeta de Dani' }).click();
+  await page.getByRole('button', { name: '‹ No, volver' }).click();
+  await expect(page.getByTestId('order')).toBeVisible();
   await page.getByRole('button', { name: '🗳️ Ya hemos votado' }).click();
   await page.getByTestId('local-vote').getByRole('button').first().click();
   await expect(page.getByTestId('local-reveal')).toContainText('impostor era');

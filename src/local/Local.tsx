@@ -215,7 +215,15 @@ function Setup({
 // ───────── El impostor pasándose el móvil ─────────
 
 type Deal = { word: string; decoy: string; cat: string; icon: string; imps: string[]; order: string[]; mode: ImpMode; cards: Record<string, ImpCard> };
-type IStage = { s: 'cats' } | { s: 'pass'; i: number } | { s: 'see'; i: number } | { s: 'talk' } | { s: 'vote' } | { s: 'reveal'; voted: string | null };
+type IStage =
+  | { s: 'cats' }
+  | { s: 'pass'; i: number }
+  | { s: 'see'; i: number }
+  | { s: 'talk' }
+  /** Volver a ver la tarjeta de alguien a quien se le ha olvidado */
+  | { s: 'again'; id: string; open: boolean }
+  | { s: 'vote' }
+  | { s: 'reveal'; voted: string | null };
 
 function LocalImpostor({
   players,
@@ -349,6 +357,39 @@ function LocalImpostor({
     );
   }
 
+  if (st.s === 'again') {
+    const p = P(st.id)!;
+    if (!st.open)
+      return (
+        <div className="page pass-page" data-testid="again-pass">
+          <div className="big-emoji">{p.emoji}</div>
+          <h1 className="title center">Pásale el móvil a {p.name}</h1>
+          <p className="center muted">Va a volver a mirar su tarjeta. Que nadie más mire la pantalla.</p>
+          <button className="btn btn-primary btn-huge" onClick={() => setSt({ s: 'again', id: p.id, open: true })}>
+            Soy {p.name}: ver mi tarjeta
+          </button>
+          <button className="link muted-link" onClick={() => setSt({ s: 'talk' })}>
+            ‹ No, volver
+          </button>
+        </div>
+      );
+    const t = cardText(deal.cards[p.id]);
+    return (
+      <div className="page pass-page" data-testid="again-card">
+        <p className="round-label">{p.name}, tu tarjeta</p>
+        <div className="card secret-card is-open">
+          <b className={`secret-word ${t.imp ? 'imp-word' : ''} ${deal.mode === 'bulo' ? 'fact-text' : ''}`} data-testid="local-role">
+            {t.title}
+          </b>
+          <span className="muted">{t.sub}</span>
+        </div>
+        <button className="btn btn-primary btn-huge" onClick={() => setSt({ s: 'talk' })}>
+          Tapar y seguir jugando
+        </button>
+      </div>
+    );
+  }
+
   if (st.s === 'talk') {
     return (
       <div className="page">
@@ -376,6 +417,17 @@ function LocalImpostor({
         <button className="btn btn-primary btn-huge" onClick={() => setSt({ s: 'vote' })}>
           🗳️ Ya hemos votado
         </button>
+        <div className="card">
+          <span className="label">¿A alguien se le ha olvidado su tarjeta?</span>
+          <p className="muted small">Toca tu nombre para volver a verla.</p>
+          <div className="cat-grid" data-testid="see-again">
+            {players.map((p) => (
+              <button key={p.id} className="cat-btn" aria-label={`Volver a ver la tarjeta de ${p.name}`} onClick={() => setSt({ s: 'again', id: p.id, open: false })}>
+                {p.emoji} {p.name}
+              </button>
+            ))}
+          </div>
+        </div>
       </div>
     );
   }
