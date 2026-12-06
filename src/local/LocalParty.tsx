@@ -7,7 +7,8 @@ import { IMPOSTOR_WORDS } from '../games/impostorWords';
 import { FAMOSOS, FRASES_DIBUJO, MIMICA, TABU } from './localBanks';
 
 /**
- * Juegos de un solo móvil que se pasa de mano en mano: Tabú, Mímica y El sombrero (por equipos),
+ * Juegos de un solo móvil que se pasa de mano en mano: Tabú, Mímica y El sombrero (por equipos o cada uno
+ * por su cuenta, desde 2),
  * Móvil en la frente (cada uno su turno) y Cadena de dibujos (teléfono escacharrado con dibujos).
  * Todo vive en este móvil: no hay sala ni servidor.
  */
@@ -116,10 +117,31 @@ function TeamsCard({ teams, players, scores, onShuffle }: { teams: Team[]; playe
   );
 }
 
-// ───────── Motor de turnos por equipos (Tabú, Mímica, El sombrero) ─────────
+/** Cada uno por su cuenta: un «equipo» por jugador */
+const soloTeams = (players: LP[]): Team[] => players.map((p) => ({ name: p.name, icon: p.emoji, ids: [p.id] }));
+
+/** Marcador: equipos o, si se juega cada uno por su cuenta, clasificación por jugador */
+function ScoreCard({ teams, players, scores, solo }: { teams: Team[]; players: LP[]; scores: number[]; solo: boolean }) {
+  if (!solo) return <TeamsCard teams={teams} players={players} scores={scores} />;
+  const rows = teams.map((t, i) => ({ t, v: scores[i] ?? 0 })).sort((a, b) => b.v - a.v);
+  return (
+    <div className="card rank-list" data-testid="solo-scores">
+      <span className="label">Puntos</span>
+      {rows.map(({ t, v }) => (
+        <div key={t.ids[0]} className="rank-row">
+          <span className="rank-emoji">{t.icon}</span>
+          <span className="rank-name">{t.name}</span>
+          <span className="rank-pts">{v}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ───────── Motor de turnos por equipos o cada uno por su cuenta (Tabú, Mímica, El sombrero) ─────────
 
 type Card = { text: string; sub?: string; forbid?: string[] };
-type Res = { card: Card; r: 'ok' | 'pass' | 'foul' };
+type Res = { card: Card; r: 'ok' | 'pass' | 'foul'; by?: string };
 
 const HAT_PHASES = [
   { name: 'Ronda 1 · Describir', rule: 'Puedes decir todo lo que quieras menos el nombre.' },
@@ -136,11 +158,14 @@ function TeamTurns({
   turnsEach,
   canFoul,
   verb,
+  solo,
   onEnd,
   onExit,
 }: {
   players: LP[];
+  /** Con solo, un equipo por jugador */
   teams: Team[];
+  solo: boolean;
   seconds: number;
   deck: Card[];
   /** endless: se van sacando cartas; hat: el mismo mazo en 3 rondas hasta acabarlo */
@@ -151,7 +176,7 @@ function TeamTurns({
   onEnd: (scores: number[]) => void;
   onExit: () => void;
 }) {
-  const [scores, setScores] = useState([0, 0]);
+  const [scores, setScores] = useState(() => teams.map(() => 0));
   const [turnNo, setTurnNo] = useState(0);
   const [phase, setPhase] = useState(0);
   const [pile, setPile] = useState<Card[]>(() => shuffle(deck));
@@ -159,19 +184,23 @@ function TeamTurns({
   const [log, setLog] = useState<Res[]>([]);
   const P = (id: string) => players.find((p) => p.id === id);
 
-  const team = turnNo % 2;
-  const describer = teams[team].ids[Math.floor(turnNo / 2) % teams[team].ids.length];
+  const nT = teams.length;
+  const team = turnNo % nT;
+  const describer = teams[team].ids[Math.floor(turnNo / nT) % teams[team].ids.length];
+  /** Cada uno por su cuenta con 3 o más: también puntúa quien lo adivina */
+  const creditGuesser = solo && nT >= 3;
 
   const endTurn = () => setStage((s) => (s === 'play' ? 'turnEnd' : s));
   const left = useCountdown(stage === 'play', seconds, endTurn);
 
   const card = pile[0];
-  const answer = (r: Res['r']) => {
+  const answer = (r: Res['r'], guesser?: string) => {
     if (!card) return;
     vibrate(r === 'ok' ? 40 : 120);
     if (r === 'ok') beep(1200, 80, 0.2);
-    setLog((l) => [...l, { card, r }]);
-    setScores((s) => s.map((v, i) => (i === team ? v + (r === 'ok' ? 1 : r === 'foul' ? -1 : 0) : v)));
+    setLog((l) => [...l, { card, r, by: guesser }]);
+    const g = guesser ? teams.findIndex((t) => t.ids.includes(guesser)) : -1;
+    setScores((s) => s.map((v, i) => v + (i === team ? (r === 'ok' ? 1 : r === 'foul' ? -1 : 0) : 0) + (i === g ? 1 : 0)));
     let rest = pile.slice(1);
     if (mode === 'hat' && r !== 'ok') rest = [...rest, card];
     if (mode === 'endless' && rest.length === 0) rest = shuffle(deck);
@@ -183,7 +212,7 @@ function TeamTurns({
     const n = turnNo + 1;
     setTurnNo(n);
     setLog([]);
-    if (mode === 'endless' && n >= turnsEach * 2) {
+    if (mode === 'endless' && n >= turnsEach * nT) {
       setStage('end');
       onEnd(scores);
       return;
@@ -211,19 +240,22 @@ function TeamTurns({
       </p>
     ) : (
       <p className="round-label">
-        Turno {Math.min(turnNo + 1, turnsEach * 2)} de {turnsEach * 2}
+        Turno {Math.min(turnNo + 1, turnsEach * nT)} de {turnsEach * nT}
       </p>
     );
 
   if (stage === 'end') {
-    const win = scores[0] === scores[1] ? null : scores[0] > scores[1] ? 0 : 1;
+    const top = Math.max(...scores);
+    const best = teams.filter((_, i) => scores[i] === top);
+    const title =
+      best.length > 1 ? '¡Empate!' : solo ? `¡Gana ${best[0].icon} ${best[0].name}!` : `¡Gana el ${best[0].icon} ${best[0].name}!`;
     return (
       <div className="page">
         <div className="center-block" data-testid="team-final">
           <div className="big-emoji">🏆</div>
-          <h1 className="title center">{win === null ? '¡Empate!' : `¡Gana el ${teams[win].icon} ${teams[win].name}!`}</h1>
+          <h1 className="title center">{title}</h1>
         </div>
-        <TeamsCard teams={teams} players={players} scores={scores} />
+        <ScoreCard teams={teams} players={players} scores={scores} solo={solo} />
         <button className="btn btn-primary btn-huge" onClick={onExit}>
           Volver a los juegos
         </button>
@@ -239,10 +271,10 @@ function TeamTurns({
         <div className="big-emoji">{d?.emoji}</div>
         <h1 className="title center">Pásale el móvil a {d?.name}</h1>
         <p className="center">
-          {teams[team].icon} {teams[team].name}: {verb}. Tenéis {seconds} s.
+          {solo ? `${verb[0].toUpperCase()}${verb.slice(1)}; ${nT === 2 ? 'el otro adivina' : 'los demás adivinan'}. Tienes ${seconds} s.` : `${teams[team].icon} ${teams[team].name}: ${verb}. Tenéis ${seconds} s.`}
         </p>
         {mode === 'hat' && <p className="center muted">{HAT_PHASES[phase].rule}</p>}
-        <TeamsCard teams={teams} players={players} scores={scores} />
+        <ScoreCard teams={teams} players={players} scores={scores} solo={solo} />
         <button
           className="btn btn-primary btn-huge"
           onClick={() => {
@@ -280,9 +312,22 @@ function TeamTurns({
           )}
         </div>
         <div className="turn-actions">
-          <button className="btn btn-ok btn-huge" onClick={() => answer('ok')}>
-            ✅ ¡Acertado!
-          </button>
+          {creditGuesser ? (
+            <div className="guesser-grid" data-testid="guessers">
+              <span className="label">✅ ¿Quién lo ha acertado?</span>
+              {players
+                .filter((x) => x.id !== describer)
+                .map((x) => (
+                  <button key={x.id} className="btn btn-ok" aria-label={`Lo acertó ${x.name}`} onClick={() => answer('ok', x.id)}>
+                    {x.emoji} {x.name}
+                  </button>
+                ))}
+            </div>
+          ) : (
+            <button className="btn btn-ok btn-huge" onClick={() => answer('ok')}>
+              ✅ ¡Acertado!
+            </button>
+          )}
           <div className="footer-row">
             <button className="btn btn-soft" onClick={() => answer('pass')}>
               ⏭️ Pasar
@@ -295,7 +340,7 @@ function TeamTurns({
           </div>
         </div>
         <p className="center muted small">
-          Puntos {teams[team].icon} {scores[team]}
+          Puntos {teams[team].icon} {solo ? teams[team].name : ''} {scores[team]}
         </p>
         <button className="link muted-link" onClick={endTurn}>
           Acabar el turno ya
@@ -324,30 +369,42 @@ function TeamTurns({
           <div key={i} className="rank-row">
             <span className="rank-emoji">{l.r === 'ok' ? '✅' : l.r === 'foul' ? '⛔' : '⏭️'}</span>
             <span className="rank-name">{l.card.text}</span>
+            {l.by && <span className="muted small">{P(l.by)?.emoji} {P(l.by)?.name}</span>}
           </div>
         ))}
       </div>
-      <TeamsCard teams={teams} players={players} scores={scores} />
+      <ScoreCard teams={teams} players={players} scores={scores} solo={solo} />
       {stage === 'phaseEnd' ? (
         <button className="btn btn-primary btn-huge" onClick={nextPhase}>
           {phase + 1 >= HAT_PHASES.length ? 'Ver quién gana' : `Empezar ${HAT_PHASES[phase + 1].name}`}
         </button>
       ) : (
         <button className="btn btn-primary btn-huge" onClick={nextTurn}>
-          {mode === 'endless' && turnNo + 1 >= turnsEach * 2 ? 'Ver quién gana' : 'Siguiente turno'}
+          {mode === 'endless' && turnNo + 1 >= turnsEach * nT ? 'Ver quién gana' : 'Siguiente turno'}
         </button>
       )}
     </div>
   );
 }
 
-/** Pantalla común de preparación por equipos */
+/** Con menos de 4 no hay equipos: cada uno por su cuenta */
+const canTeams = (players: LP[]) => players.length >= 4;
+
+/** Cómo se puntúa jugando cada uno por su cuenta */
+const soloRule = (n: number) =>
+  n === 2
+    ? 'Con dos: uno describe y el otro adivina, y os vais turnando. Cada acierto es un punto para quien describe: gana quien mejor lo explique.'
+    : 'Cada uno por su cuenta: por turnos, uno describe y los demás adivinan. Cada acierto da +1 a quien describe y +1 a quien lo adivina.';
+
+/** Pantalla común de preparación: por equipos o cada uno por su cuenta */
 function TeamSetup({
   title,
   howto,
   players,
   teams,
   setTeams,
+  solo,
+  setSolo,
   children,
   onStart,
   onExit,
@@ -357,6 +414,8 @@ function TeamSetup({
   players: LP[];
   teams: Team[];
   setTeams: (t: Team[]) => void;
+  solo: boolean;
+  setSolo: (v: boolean) => void;
   children?: React.ReactNode;
   onStart: () => void;
   onExit: () => void;
@@ -365,7 +424,27 @@ function TeamSetup({
     <div className="page">
       <h1 className="title center">{title}</h1>
       <p className="center muted small">{howto}</p>
-      <TeamsCard teams={teams} players={players} onShuffle={() => setTeams(makeTeams(players))} />
+      {canTeams(players) && (
+        <div className="seg seg-wide" role="radiogroup" aria-label="Cómo jugar">
+          {(
+            [
+              [false, '👥 Por equipos'],
+              [true, '🙋 Cada uno por su cuenta'],
+            ] as const
+          ).map(([v, l]) => (
+            <button key={l} role="radio" aria-checked={solo === v} className={`seg-btn ${solo === v ? 'is-on' : ''}`} onClick={() => setSolo(v)}>
+              {l}
+            </button>
+          ))}
+        </div>
+      )}
+      {solo ? (
+        <p className="card small" data-testid="solo-rule">
+          {soloRule(players.length)}
+        </p>
+      ) : (
+        <TeamsCard teams={teams} players={players} onShuffle={() => setTeams(makeTeams(players))} />
+      )}
       <div className="card">{children}</div>
       <button className="btn btn-primary btn-huge" onClick={onStart}>
         Empezar
@@ -384,6 +463,9 @@ const teamPoints = (teams: Team[], scores: number[]) =>
 
 export function LocalTabu({ players, addPoints, onExit }: Props) {
   const [teams, setTeams] = useState(() => makeTeams(players));
+  const [solo, setSolo] = useState(() => !canTeams(players));
+  const [order] = useState(() => soloTeams(shuffle(players)));
+  const playTeams = solo ? order : teams;
   const [seconds, setSeconds] = useState(60);
   const [turns, setTurns] = useState(3);
   const [go, setGo] = useState(false);
@@ -391,29 +473,32 @@ export function LocalTabu({ players, addPoints, onExit }: Props) {
     return (
       <TeamTurns
         players={players}
-        teams={teams}
+        teams={playTeams}
+        solo={solo}
         seconds={seconds}
         deck={TABU.map((c) => ({ text: c.w, forbid: c.f }))}
         mode="endless"
         turnsEach={turns}
         canFoul
         verb="describe la palabra sin decir las prohibidas"
-        onEnd={(s) => addPoints(teamPoints(teams, s))}
+        onEnd={(s) => addPoints(teamPoints(playTeams, s))}
         onExit={onExit}
       />
     );
   return (
     <TeamSetup
       title="🚫 Tabú"
-      howto="Uno de cada equipo describe la palabra sin decir ninguna de las 4 prohibidas, y su equipo la adivina. Acierto: +1. Prohibida: −1. Se puede pasar."
+      howto="Hay que describir la palabra sin decir ninguna de las 4 prohibidas. Acierto: +1. Prohibida: −1. Se puede pasar."
       players={players}
       teams={teams}
       setTeams={setTeams}
+      solo={solo}
+      setSolo={setSolo}
       onStart={() => setGo(true)}
       onExit={onExit}
     >
       <Stepper label="Segundos por turno" text={`${seconds} s`} onMinus={() => setSeconds(clamp(seconds - 15, 30, 180))} onPlus={() => setSeconds(clamp(seconds + 15, 30, 180))} />
-      <Stepper label="Turnos por equipo" text={String(turns)} testid="turns-each" onMinus={() => setTurns(clamp(turns - 1, 1, 10))} onPlus={() => setTurns(clamp(turns + 1, 1, 10))} />
+      <Stepper label={solo ? 'Turnos por jugador' : 'Turnos por equipo'} text={String(turns)} testid="turns-each" onMinus={() => setTurns(clamp(turns - 1, 1, 10))} onPlus={() => setTurns(clamp(turns + 1, 1, 10))} />
     </TeamSetup>
   );
 }
@@ -422,6 +507,9 @@ export function LocalTabu({ players, addPoints, onExit }: Props) {
 
 export function LocalMimica({ players, addPoints, onExit }: Props) {
   const [teams, setTeams] = useState(() => makeTeams(players));
+  const [solo, setSolo] = useState(() => !canTeams(players));
+  const [order] = useState(() => soloTeams(shuffle(players)));
+  const playTeams = solo ? order : teams;
   const [seconds, setSeconds] = useState(60);
   const [turns, setTurns] = useState(3);
   const [cats, setCats] = useState<string[]>([]);
@@ -431,24 +519,27 @@ export function LocalMimica({ players, addPoints, onExit }: Props) {
     return (
       <TeamTurns
         players={players}
-        teams={teams}
+        teams={playTeams}
+        solo={solo}
         seconds={seconds}
         deck={deck}
         mode="endless"
         turnsEach={turns}
         canFoul={false}
         verb="representa sin hablar"
-        onEnd={(s) => addPoints(teamPoints(teams, s))}
+        onEnd={(s) => addPoints(teamPoints(playTeams, s))}
         onExit={onExit}
       />
     );
   return (
     <TeamSetup
       title="🎭 Mímica"
-      howto="Uno de cada equipo representa con gestos, sin hablar, lo que sale en el móvil; su equipo tiene que adivinarlo antes de que acabe el tiempo. Cada acierto: +1."
+      howto="Hay que representar con gestos, sin hablar, lo que sale en el móvil, y que lo adivinen antes de que acabe el tiempo. Cada acierto: +1."
       players={players}
       teams={teams}
       setTeams={setTeams}
+      solo={solo}
+      setSolo={setSolo}
       onStart={() => setGo(true)}
       onExit={onExit}
     >
@@ -467,7 +558,7 @@ export function LocalMimica({ players, addPoints, onExit }: Props) {
         })}
       </div>
       <Stepper label="Segundos por turno" text={`${seconds} s`} onMinus={() => setSeconds(clamp(seconds - 15, 30, 180))} onPlus={() => setSeconds(clamp(seconds + 15, 30, 180))} />
-      <Stepper label="Turnos por equipo" text={String(turns)} testid="turns-each" onMinus={() => setTurns(clamp(turns - 1, 1, 10))} onPlus={() => setTurns(clamp(turns + 1, 1, 10))} />
+      <Stepper label={solo ? 'Turnos por jugador' : 'Turnos por equipo'} text={String(turns)} testid="turns-each" onMinus={() => setTurns(clamp(turns - 1, 1, 10))} onPlus={() => setTurns(clamp(turns + 1, 1, 10))} />
     </TeamSetup>
   );
 }
@@ -477,6 +568,9 @@ export function LocalMimica({ players, addPoints, onExit }: Props) {
 export function LocalSombrero({ players, addPoints, onExit }: Props) {
   const { toast } = useUi();
   const [teams, setTeams] = useState(() => makeTeams(players));
+  const [solo, setSolo] = useState(() => !canTeams(players));
+  const [order] = useState(() => soloTeams(shuffle(players)));
+  const playTeams = solo ? order : teams;
   const [seconds, setSeconds] = useState(45);
   const [source, setSource] = useState<'azar' | 'escribir'>('azar');
   const [count, setCount] = useState(30);
@@ -493,14 +587,15 @@ export function LocalSombrero({ players, addPoints, onExit }: Props) {
     return (
       <TeamTurns
         players={players}
-        teams={teams}
+        teams={playTeams}
+        solo={solo}
         seconds={seconds}
         deck={deck}
         mode="hat"
         turnsEach={0}
         canFoul={false}
-        verb="haz que tu equipo adivine todos los nombres que puedas"
-        onEnd={(s) => addPoints(teamPoints(teams, s))}
+        verb={solo ? 'haz que adivinen todos los nombres que puedas' : 'haz que tu equipo adivine todos los nombres que puedas'}
+        onEnd={(s) => addPoints(teamPoints(playTeams, s))}
         onExit={onExit}
       />
     );
@@ -566,10 +661,12 @@ export function LocalSombrero({ players, addPoints, onExit }: Props) {
   return (
     <TeamSetup
       title="🎩 El sombrero"
-      howto="Las mismas cartas se juegan 3 veces: primero describiendo, luego con una sola palabra y al final con mímica. Cada carta acertada: +1 para tu equipo. Gana el equipo con más puntos al acabar las 3 rondas."
+      howto="Las mismas cartas se juegan 3 veces: primero describiendo, luego con una sola palabra y al final con mímica. Cada carta acertada: +1. Gana quien tenga más puntos al acabar las 3 rondas."
       players={players}
       teams={teams}
       setTeams={setTeams}
+      solo={solo}
+      setSolo={setSolo}
       onStart={() => {
         unlockAudio();
         if (source === 'azar') {

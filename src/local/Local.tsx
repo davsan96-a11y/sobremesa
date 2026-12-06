@@ -8,23 +8,41 @@ import { tickGap } from '../games/bomba';
 import { IMPOSTOR_WORDS, IMP_MODES, cardText, dealImpostor, impostorsFor, showsCat, type ImpCard, type ImpMode } from '../games/impostorWords';
 import { shuffle } from '../games/framework';
 import { LocalFrente, LocalMimica, LocalSombrero, LocalTabu, LocalTelefono } from './LocalParty';
+import { LocalCategorias, LocalConoces, LocalCuerda, LocalMemoria, LocalReflejos } from './LocalDuo';
 
 /**
  * Un solo móvil: se apuntan los jugadores en este móvil y se lo van pasando. No hay sala ni servidor:
  * todo se guarda solo en este móvil.
  */
 type LP = { id: string; name: string; emoji: string };
-type LocalGame = 'impostor' | 'bomba' | 'tabu' | 'frente' | 'sombrero' | 'telefono' | 'mimica';
+type LocalGame =
+  | 'impostor'
+  | 'bomba'
+  | 'tabu'
+  | 'frente'
+  | 'sombrero'
+  | 'telefono'
+  | 'mimica'
+  | 'reflejos'
+  | 'cuerda'
+  | 'categorias'
+  | 'conoces'
+  | 'memoria';
 
-/** Juegos de un móvil: mínimo de jugadores */
-const LOCAL_GAMES: { id: LocalGame; icon: string; name: string; desc: string; min: number }[] = [
-  { id: 'impostor', icon: '🕵️', name: 'El impostor', desc: 'Uno no sabe la palabra', min: 3 },
-  { id: 'frente', icon: '🤳', name: 'Móvil en la frente', desc: 'Adivina lo que llevas en la frente', min: 2 },
-  { id: 'tabu', icon: '🚫', name: 'Tabú', desc: 'Describe sin las palabras prohibidas', min: 4 },
-  { id: 'mimica', icon: '🎭', name: 'Mímica', desc: 'Por equipos y contra reloj', min: 4 },
-  { id: 'sombrero', icon: '🎩', name: 'El sombrero', desc: 'Describir, una palabra y mímica', min: 4 },
-  { id: 'telefono', icon: '✏️', name: 'Cadena de dibujos', desc: 'Del texto al dibujo y vuelta', min: 3 },
-  { id: 'bomba', icon: '💣', name: 'La bomba', desc: 'Palabra encadenada con explosión', min: 2 },
+/** Juegos de un móvil: mínimo de jugadores y para cuántos son (duo: cara a cara, de 2 en 2) */
+const LOCAL_GAMES: { id: LocalGame; icon: string; name: string; desc: string; min: number; who: string; duo?: boolean }[] = [
+  { id: 'reflejos', icon: '⚡', name: 'Duelo de reflejos', desc: 'El primero en tocar al ver el verde', min: 2, who: '2', duo: true },
+  { id: 'cuerda', icon: '🪢', name: 'Tira de la cuerda', desc: 'Toca tu mitad más rápido que el otro', min: 2, who: '2', duo: true },
+  { id: 'conoces', icon: '💞', name: '¿Cuánto me conoces?', desc: 'Adivina qué ha contestado el otro', min: 2, who: '2', duo: true },
+  { id: 'memoria', icon: '🃏', name: 'Memoria', desc: 'Levanta parejas por turnos', min: 2, who: '2-4', duo: true },
+  { id: 'categorias', icon: '⏱️', name: 'Reloj de categorías', desc: 'Di algo de la categoría antes de que se acabe tu tiempo', min: 2, who: '2+', duo: true },
+  { id: 'frente', icon: '🤳', name: 'Móvil en la frente', desc: 'Adivina lo que llevas en la frente', min: 2, who: '2+' },
+  { id: 'tabu', icon: '🚫', name: 'Tabú', desc: 'Describe sin las palabras prohibidas', min: 2, who: '2+' },
+  { id: 'mimica', icon: '🎭', name: 'Mímica', desc: 'Representa sin hablar, contra reloj', min: 2, who: '2+' },
+  { id: 'sombrero', icon: '🎩', name: 'El sombrero', desc: 'Describir, una palabra y mímica', min: 2, who: '2+' },
+  { id: 'bomba', icon: '💣', name: 'La bomba', desc: 'Palabra encadenada con explosión', min: 2, who: '2+' },
+  { id: 'impostor', icon: '🕵️', name: 'El impostor', desc: 'Uno no sabe la palabra', min: 3, who: '3+' },
+  { id: 'telefono', icon: '✏️', name: 'Cadena de dibujos', desc: 'Del texto al dibujo y vuelta', min: 3, who: '3+' },
 ];
 
 const KEY = 'sbm-local-v1';
@@ -70,6 +88,11 @@ export function Local() {
   if (game === 'sombrero') return <LocalSombrero {...party} />;
   if (game === 'frente') return <LocalFrente {...party} />;
   if (game === 'telefono') return <LocalTelefono {...party} />;
+  if (game === 'reflejos') return <LocalReflejos {...party} />;
+  if (game === 'cuerda') return <LocalCuerda {...party} />;
+  if (game === 'categorias') return <LocalCategorias {...party} />;
+  if (game === 'conoces') return <LocalConoces {...party} />;
+  if (game === 'memoria') return <LocalMemoria {...party} />;
   return (
     <Setup
       players={players}
@@ -157,20 +180,28 @@ function Setup({
       </div>
       <div className="stack">
         <div className="local-games" data-testid="local-games">
-          {LOCAL_GAMES.map((g) => (
-            <button
-              key={g.id}
-              className="btn btn-soft local-game-btn"
-              onClick={() => (players.length < g.min ? toast(`${g.name} necesita al menos ${g.min} jugadores`) : onPlay(g.id))}
-            >
-              <span className="mode-icon">{g.icon}</span>
-              <span className="local-game-text">
-                <b>{g.name}</b>
-                <span className="small muted">
-                  {g.desc} · {g.min}+
-                </span>
-              </span>
-            </button>
+          {[
+            { t: '⚔️ Cara a cara (ideales para 2)', duo: true },
+            { t: '🎉 En grupo (también desde 2)', duo: false },
+          ].map((grp) => (
+            <div key={grp.t} className="local-games">
+              <span className="label local-group">{grp.t}</span>
+              {LOCAL_GAMES.filter((g) => !!g.duo === grp.duo).map((g) => (
+                <button
+                  key={g.id}
+                  className="btn btn-soft local-game-btn"
+                  onClick={() => (players.length < g.min ? toast(`${g.name} necesita al menos ${g.min} jugadores`) : onPlay(g.id))}
+                >
+                  <span className="mode-icon">{g.icon}</span>
+                  <span className="local-game-text">
+                    <b>{g.name}</b>
+                    <span className="small muted">
+                      {g.desc} · {g.who} jug.
+                    </span>
+                  </span>
+                </button>
+              ))}
+            </div>
           ))}
         </div>
         <button className="link muted-link" onClick={() => navigate('')}>

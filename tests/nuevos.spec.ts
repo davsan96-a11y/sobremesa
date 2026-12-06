@@ -386,8 +386,6 @@ test('un solo móvil: cadena de dibujos (frase → dibujo → frase) y resultado
 
 test('un solo móvil: cada juego avisa si faltan jugadores', async ({ browser }) => {
   const page = await localPlayers(browser, ['Ana', 'Berto']);
-  await pick(page, /Tabú/);
-  await expect(page.getByText('Tabú necesita al menos 4 jugadores')).toBeVisible();
   await pick(page, /Cadena de dibujos/);
   await expect(page.getByText('Cadena de dibujos necesita al menos 3 jugadores')).toBeVisible();
 });

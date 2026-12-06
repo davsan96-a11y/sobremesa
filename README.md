@@ -1,7 +1,7 @@
 # La Sobremesa
 
 Juegos de fiesta para jugar en grupo desde el móvil (sin instalar nada). Una sala, un código/QR y
-14 juegos online, más 7 para jugar con un solo móvil; los puntos de toda la noche se van sumando.
+14 juegos online, más 12 para jugar con un solo móvil (10 de ellos desde 2 personas); los puntos de toda la noche se van sumando.
 
 **URL pública:** https://davsan96-a11y.github.io/sobremesa/
 
@@ -24,8 +24,13 @@ Juegos de fiesta para jugar en grupo desde el móvil (sin instalar nada). Una sa
 | ⛓️ **Palabra encadenada** | Por turnos, cada uno en su móvil y con pocos segundos (ajustable). |
 | ⚡ **El más rápido** | Sale una cuadrícula a la vez en todos los móviles: toca antes que nadie el dibujo pedido. |
 
-**Con un solo móvil** (sin sala ni internet): el impostor, la bomba, Tabú, Mímica, El sombrero (3 rondas),
-Móvil en la frente y Cadena de dibujos.
+**Con un solo móvil** (sin sala ni internet):
+- *Cara a cara (ideales para 2):* Duelo de reflejos y Tira de la cuerda (el móvil en la mesa, cada uno toca su
+  mitad de la pantalla), ¿Cuánto me conoces?, Memoria (2-4) y Reloj de categorías (2 o más).
+- *En grupo (desde 2):* Móvil en la frente, Tabú, Mímica, El sombrero (3 rondas) y la bomba. Tabú, Mímica y
+  El sombrero se juegan por equipos desde 4, o «cada uno por su cuenta» (con 2 o 3, siempre así): puntúa quien
+  describe y, con 3 o más, también quien lo acierta.
+- *Desde 3:* el impostor y Cadena de dibujos.
 
 ## Cómo se juega
 
@@ -58,7 +63,7 @@ Móvil en la frente y Cadena de dibujos.
 ```bash
 npm install
 npm run dev              # http://localhost:5174
-npx playwright test      # play.spec (juegos de antes) + nuevos.spec (juegos nuevos y sala), Chromium y WebKit
+npx playwright test      # play.spec (juegos de antes) + nuevos.spec (juegos nuevos y sala) + duo.spec (juegos desde 2), Chromium y WebKit
 ```
 
 ## Borrar los datos
